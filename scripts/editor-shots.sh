@@ -27,12 +27,12 @@ DISPLAY_NUM=:97
 
 # name | actions ("x,y" click, "h:x,y" hover, space separated) | seconds before the grab
 STEPS=(
-  "01-help-overlay|132,12|1"
-  "02-hover-humanize|132,12 h:20,85|1.5"
-  "03-form-maze|276,157 276,157 276,157 276,157 276,157 h:220,157|1.5"
-  "04-hover-bars-under-form|h:172,73|1.5"
-  "05-form-rolled|327,157|1.5"
-  "06-pad-playing|28,193 78,193 78,193 h:600,120 h:78,193|4"
+  "01-help-overlay|140,20|1"
+  "02-hover-humanize|140,20 h:28,93|1.5"
+  "03-form-maze|292,165 292,165 292,165 292,165 292,165 h:228,165|1.5"
+  "04-hover-bars-under-form|h:180,81|1.5"
+  "05-form-rolled|343,165|1.5"
+  "06-pad-playing|36,201 82,201 82,201 h:608,128 h:82,201|4"
 )
 
 for tool in Xvfb xdotool ffmpeg cargo git; do

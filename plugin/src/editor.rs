@@ -26,6 +26,9 @@ const DIM: egui::Color32 = egui::Color32::from_rgb(0x94, 0xB0, 0xC2);
 const GRID_MID: egui::Color32 = egui::Color32::from_rgb(0x6E, 0xA0, 0x4B);
 const GRID_FAINT: egui::Color32 = egui::Color32::from_rgb(0x3E, 0x5C, 0x38);
 
+/// Space between the window edge and the controls.
+const MARGIN: f32 = 8.0;
+
 fn install_theme(ctx: &egui::Context) {
     // Pixel font, installed once.
     let mut fonts = egui::FontDefinitions::default();
@@ -418,6 +421,9 @@ fn bank_row(
     let ready = bank.ready.load(Ordering::Relaxed);
 
     ui.horizontal(|ui| {
+        // Tight gaps: STORE, 16 pads and SAVE JAM must fit the default window.
+        // A wider row pushes every right-aligned control off the edge.
+        ui.spacing_mut().item_spacing.x = 4.0;
         let store = ui
             .add_sized(
                 [56.0, 24.0],
@@ -453,7 +459,7 @@ fn bank_row(
             let is_active = i as i32 == active;
             let is_queued = i as i32 == queued;
             let (rect, resp) = ui.allocate_exact_size(
-                egui::vec2(30.0, 24.0),
+                egui::vec2(28.0, 24.0),
                 egui::Sense::click(),
             );
             let state = pad_state(filled, is_ready, is_active);
@@ -1263,6 +1269,30 @@ mod tests {
             });
         });
     }
+
+    /// The bank row is the widest row. When SAVE JAM joined it, it grew to
+    /// 752px in the 720px default window and pushed the bar pager, the help
+    /// overlay's CLOSE and itself off the right edge.
+    #[test]
+    fn the_bank_row_fits_the_default_window() {
+        let params = DrumgenParams::new(vec!["posthardcore".into()]);
+        let ctx = egui::Context::default();
+        let mut width = 0.0;
+        // Two frames: egui knows its text sizes only after the first.
+        for _ in 0..2 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                install_theme(ctx);
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let row = ui.scope(|ui| {
+                        bank_row(ui, &params, &mut false, false, &mut String::new());
+                    });
+                    width = row.response.rect.width();
+                });
+            });
+        }
+        let room = params::EDITOR_WIDTH as f32 - 2.0 * MARGIN;
+        assert!(width > 500.0 && width <= room, "bank row is {width}px, room is {room}px");
+    }
 }
 
 /// Editor-local UI state (not persisted).
@@ -1314,11 +1344,16 @@ pub fn create(
                 if ph_tick >= 0 || queued_now { 16 } else { 100 },
             ));
 
-            // ResizableWindow: same CentralPanel underneath (panel_fill == BG,
-            // default margin 8) plus a drag grip in the bottom-right corner.
+            // ResizableWindow: same CentralPanel underneath (panel_fill == BG)
+            // plus a drag grip in the bottom-right corner.
             ResizableWindow::new("drumgen-window")
                 .min_size(egui::Vec2::new(480.0, 320.0))
                 .show(ctx, params.editor_state.as_ref(), |ui| {
+                    // ResizableWindow lays its content out on the clip rect, so
+                    // the panel's own margin never applies. Put it back here.
+                    let inside = ui.max_rect().shrink(MARGIN);
+                    let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(inside));
+
                     // What is playing now, for the hover texts below.
                     let loop_bars = pattern.bar_starts.len().saturating_sub(1).max(1);
                     let bank_active = params.bank.active.load(Ordering::Relaxed);
@@ -1334,6 +1369,15 @@ pub fn create(
                             .on_hover_text(tip("how the bank works, and what the pad colours mean"));
                         if help.clicked() {
                             ui_state.help_open = !ui_state.help_open;
+                        }
+                        // The save result lives up here because a file name needs
+                        // the room; the hover shows a long one in full.
+                        if !ui_state.save_msg.is_empty() {
+                            ui.add_sized(
+                                [308.0, 24.0],
+                                egui::Label::new(egui::RichText::new(&ui_state.save_msg).color(DIM)).truncate(),
+                            )
+                            .on_hover_text(tip(ui_state.save_msg.as_str()));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.button("▶").clicked() {
@@ -1515,9 +1559,6 @@ pub fn create(
                                 }
                                 Err(e) => format!("SAVE FAILED: {e}"),
                             };
-                        }
-                        if !ui_state.save_msg.is_empty() {
-                            ui.label(egui::RichText::new(&ui_state.save_msg).color(DIM));
                         }
                     });
 
