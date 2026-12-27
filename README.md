@@ -136,7 +136,7 @@ checked up front.
 
 ## Library
 
-123 cells across 30 plugin style pools — 34 probability grids, 5 Euclidean
+125 cells across 30 plugin style pools — 36 probability grids, 5 Euclidean
 polymeter cells, 26 fills, the rest fixed patterns. `python drumgen.py
 --list-cells` prints the current inventory; `styles/drumgen-style-dna.md`
 documents the rhythmic vocabulary per genre.
@@ -178,7 +178,7 @@ Imported cells land in `user_cells/` as JSON and auto-join style pools by tag.
 ## Development
 
 ```bash
-python -m pytest test_drumgen.py -q     # 539 tests, incl. the data-drift checks
+python -m pytest test_drumgen.py -q     # 544 tests, incl. the data-drift checks
 python validate_midi.py                  # pipeline sanity across configs (--full: exhaustive)
 python export_cells.py                   # after ANY cell_library.py edit
 python export_cells.py --check           # is plugin/cells/builtin.json current?

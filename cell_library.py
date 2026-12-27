@@ -3800,6 +3800,84 @@ def _lord_snow_slow_six_3_4():
     }
 
 
+def _kidcrash_slow_six_3_4():
+    """Kidcrash quiet: three beats that move, a snare, three beats of air. The
+    cycle was measured on the ending of Space Between Mountains (Snacks): a
+    kick every six beats, the snare halfway, and the cymbal and the second
+    kick busy only before the snare. The tom, the ghost and the way out are
+    written here. The turned-around twin of the Lord Snow cell, which is bare
+    first and small after."""
+    grid = [
+        (1, 1, 0.0, "ride", 0.95, "soft"),
+        (1, 1, 0.5, "ride", 0.8, "soft"),
+        (1, 2, 0.0, "ride", 0.93, "soft"),
+        (1, 2, 0.5, "ride", 0.65, "soft"),
+        (1, 3, 0.0, "ride", 0.93, "soft"),
+        (2, 1, 0.0, "ride", 0.93, "soft"),
+        (2, 2, 0.0, "ride", 0.9, "soft"),
+        (2, 3, 0.0, "ride", 0.9, "soft"),
+        (1, 1, 0.0, "kick", 0.95, "normal"),
+        (2, 1, 0.0, "snare", 0.95, "normal"),
+        (1, 2, 0.0, "kick", 0.7, "soft"),
+        # The push into the snare: early on odd cycles, late on even ones.
+        (1, 3, 0.5, "kick", 0.55, "soft", "1:2"),
+        (1, 3, 0.75, "kick", 0.85, "soft", "2:2"),
+        (1, 2, 0.25, "tom_low", 0.6, "soft", "2:2"),
+        (1, 1, 0.75, "snare_ghost", 0.4, "ghost"),
+        (1, 1, 0.0, "crash_1", 0.8, "soft", "1st"),
+        (2, 3, 0.5, "tom_low", 0.8, "soft", "last"),
+        (2, 3, 0.75, "tom_floor", 0.8, "normal", "last"),
+    ]
+    return {
+        "name": "kidcrash_slow_six_3_4",
+        "tags": ["kidcrash", "intro", "outro", "sparse", "atmospheric", "quiet", "generative"],
+        "type": "probability",
+        "time_sig": (3, 4),
+        "num_bars": 2,
+        "humanize": 0.5,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
+def _kidcrash_slow_six_4_4():
+    """kidcrash_slow_six_3_4 over the 4/4 bar line: two cycles in three bars,
+    so the snare lands on 4, then on 2."""
+    grid = []
+    for start in (0, 6):  # the beat of the 12 on which the cycle starts
+        for beat, sub, inst, prob, vel in [
+            (0, 0.0, "ride", 0.95, "soft"), (0, 0.5, "ride", 0.8, "soft"),
+            (1, 0.0, "ride", 0.93, "soft"), (1, 0.5, "ride", 0.65, "soft"),
+            (2, 0.0, "ride", 0.93, "soft"), (3, 0.0, "ride", 0.93, "soft"),
+            (4, 0.0, "ride", 0.9, "soft"), (5, 0.0, "ride", 0.9, "soft"),
+            (0, 0.0, "kick", 0.95, "normal"), (3, 0.0, "snare", 0.95, "normal"),
+            (1, 0.0, "kick", 0.7, "soft"), (0, 0.75, "snare_ghost", 0.4, "ghost"),
+        ]:
+            bar, beat_in_bar = divmod(start + beat, 4)
+            grid.append((bar + 1, beat_in_bar + 1, sub, inst, prob, vel))
+    grid += [
+        (1, 3, 0.5, "kick", 0.55, "soft"),
+        (3, 1, 0.75, "kick", 0.85, "soft"),
+        (2, 4, 0.25, "tom_low", 0.6, "soft"),
+        (1, 1, 0.0, "crash_1", 0.8, "soft", "1st"),
+        # Way out: bar 4 of a 4-bar intro, the last bar of 2 or 8.
+        (1, 4, 0.5, "tom_low", 0.8, "soft", "2:2"),
+        (1, 4, 0.75, "tom_floor", 0.8, "normal", "2:2"),
+        (2, 4, 0.5, "tom_low", 0.8, "soft", "last"),
+        (2, 4, 0.75, "tom_floor", 0.8, "normal", "last"),
+    ]
+    return {
+        "name": "kidcrash_slow_six_4_4",
+        "tags": ["kidcrash", "intro", "outro", "sparse", "atmospheric", "quiet", "generative"],
+        "type": "probability",
+        "time_sig": (4, 4),
+        "num_bars": 3,
+        "humanize": 0.5,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
 CELLS = {cell["name"]: cell for cell in [
     # Phase 1
     _blast_traditional(),
@@ -3936,9 +4014,11 @@ CELLS = {cell["name"]: cell for cell in [
     _motorik_pulse_intro_4_4(),
     _euro_bell_intro_4_4(),
     _feedback_wash_outro_4_4(),
-    # From Riften (2026-12-27), in no pool: songs borrow them
+    # From Riften and Snacks (2026-12-27), in no pool: songs borrow them
     _lord_snow_slow_six_4_4(),
     _lord_snow_slow_six_3_4(),
+    _kidcrash_slow_six_4_4(),
+    _kidcrash_slow_six_3_4(),
 ]}
 
 USER_CELLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "user_cells")
@@ -4144,7 +4224,8 @@ _EXTREME_LOANS = {
 SECTION_LOANS = {
     "raein": {**_BELL_LOANS, "blast": "daitro_blast_release"},
     "faraquet": _BELL_LOANS,
-    "kidcrash": _BELL_LOANS,
+    "kidcrash": _quiet_loans(("kidcrash_slow_six_4_4", "kidcrash_slow_six_3_4"),
+                             build="daitro_quiet_build"),
     "posthardcore": _DC_LOANS,
     "fugazi": _DC_LOANS,
     "q_and_not_u": _DC_LOANS,

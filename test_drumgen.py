@@ -2530,7 +2530,7 @@ class TestSectionLoans:
 
 
 class TestSlowSix:
-    @pytest.mark.parametrize("band", ["lord_snow"])
+    @pytest.mark.parametrize("band", ["lord_snow", "kidcrash"])
     @pytest.mark.parametrize("meter", [4, 3])
     def test_the_six_beat_cycle_runs_over_the_bar_line(self, band, meter):
         """A snare three beats after each kick, a kick three beats after each
@@ -2541,7 +2541,7 @@ class TestSlowSix:
         beats = meter * cell["num_bars"]
         assert spine == [(b, "snare" if b % 6 else "kick") for b in range(0, beats, 3)]
 
-    @pytest.mark.parametrize("band", ["lord_snow"])
+    @pytest.mark.parametrize("band", ["lord_snow", "kidcrash"])
     @pytest.mark.parametrize("meter", ["4/4", "3/4", "6/8"])
     def test_a_short_intro_still_has_a_snare(self, band, meter):
         """In 3/4 the 4/4 cell lost beat 4, so a 2-bar intro had no snare."""

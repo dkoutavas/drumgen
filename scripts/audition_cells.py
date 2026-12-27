@@ -47,6 +47,9 @@ CANDIDATES = [
      168, "4:intro 4:verse 4:blast 4:outro",
      "Quiet Lord Snow: a ride in quarters, one kick, one snare three beats later. "
      "The cycle is six beats, so the snare moves against the bar."),
+    ("kidcrash_slow_six_4_4", ["kidcrash"],
+     168, "4:intro 4:verse 4:chorus 4:outro",
+     "Quiet Kidcrash: the same six beats, busy before the snare and open after it."),
 ]
 KIT = ab_render.KIT
 SEED = 11

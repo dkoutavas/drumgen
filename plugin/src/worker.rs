@@ -614,7 +614,7 @@ mod tests {
     #[test]
     fn a_borrowed_cell_follows_the_meter() {
         let gen = GenerationManager::new();
-        for band in ["lord_snow"] {
+        for band in ["lord_snow", "kidcrash"] {
             let style = gen.style_names().iter().position(|s| s == band).unwrap() as i32;
             for (meter, twin) in [((4, 4), "4_4"), ((3, 4), "3_4"), ((6, 8), "3_4"), ((5, 4), "4_4")] {
                 let r = GenRequest { style, song: 1, meter, ..req(7) };

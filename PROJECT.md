@@ -126,11 +126,11 @@ PDF drum chart — the notation chain is proven end-to-end. lord_snow reads as
 "pretty confined": three cells don't span Erik Anderson's range yet; widen
 it as more Lord Snow material gets mined.
 
-Scale: 123 cells (34 probability grids, 5 Euclidean, 26 fills) across 30
+Scale: 125 cells (36 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 539 Python + 193 Rust tests green.
+cells, 544 Python + 193 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -234,7 +234,7 @@ in the engine, so the engine stays a faithful port.
 ```bash
 # Python side
 source .venv/bin/activate
-python -m pytest test_drumgen.py -q          # 539 tests
+python -m pytest test_drumgen.py -q          # 544 tests
 python validate_midi.py                      # pipeline sanity
 python export_cells.py                       # after ANY cell_library.py edit
 
@@ -371,7 +371,7 @@ with the scripts in §6):
 - Generated songs in Bitwig: ▶ past the hand-written ones, a pad that stores a form surviving a project reload, a host meter
   flip under Auto re-baking a form pad, and the `SONG` line in the log.
 - The four intro/outro sketch cells (`scripts/audition_cells.py`): keep,
-  rework or drop? Songs of 15 styles open and end on them since 2026-12-27, so
+  rework or drop? Songs of 14 styles open and end on them since 2026-12-27, so
   normal use answers it. To drop one, change its line in `SECTION_LOANS`.
 - `lord_snow_slow_six_4_4` (2026-12-27): the quiet stretch of Shrine Of Azura
   (*Riften*), measured from the stems (one snare every six ride strokes, the
@@ -380,6 +380,10 @@ with the scripts in §6):
   2026-12-27 in a Lord Snow song, and it stays. In 3/4 and 6/8 the meter
   adapter cut beat 4 and the snare with it, so songs there now play
   `lord_snow_slow_six_3_4`. That one is not heard yet.
+- `kidcrash_slow_six_4_4` and `_3_4` (2026-12-27): the same six-beat cycle from
+  the ending of Space Between Mountains (*Snacks*), but busy before the snare
+  and open after it. Songs of `kidcrash` open, rest and end on it, in place of
+  `euro_bell_intro_4_4`. Not heard yet.
 - The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.
@@ -482,7 +486,8 @@ exported once, so 270 pairs). Weighted by what the 9 shipped song forms demand:
 The intro/outro gaps are four families: DC/post-hardcore (posthardcore,
 fugazi, q_and_not_u, drive_like_jehu, atdi), post-punk (post_punk,
 preoccupations, shame, wipers), raein and faraquet, and blast/dbeat/liturgy
-(+ lord_snow for outro, which has its own cell since 2026-12-27). One sketch per family was authored 2026-10-12
+(+ lord_snow for outro). Lord Snow and Kidcrash have their own cells since
+2026-12-27. One sketch per family was authored 2026-10-12
 (`dc_pulse_intro_4_4`, `motorik_pulse_intro_4_4`, `euro_bell_intro_4_4`,
 `feedback_wash_outro_4_4`). They are in NO pool, because joining one re-maps
 which cell each seed picks in loop mode. Since 2026-12-27 songs borrow them,
