@@ -102,7 +102,9 @@ it.
 
 To jam, press play and click pad 1. Another pad starts at the next bar. To go
 back to the loop, click pad 1 again. To save the drums, stop, and click SAVE JAM
-before you press play again: each start begins a new jam.
+before you press play again: each start begins a new jam. If you save while it
+plays, the last part has the wrong length. If you changed a pad during the jam,
+the file has its last sound in all its bars.
 
 - To change parts without the mouse, put a note clip on the drumgen track: note
   36 (C1) is pad 1, 37 is pad 2, and so on. Place each note a little before the

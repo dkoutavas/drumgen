@@ -89,9 +89,10 @@ first quiet cells measured on records with brainsnares. SAVE JAM starts with
 the loop you started on, and Lord Snow has its own loud chorus.
 
 The author used the new editor in Bitwig and liked a Lord Snow song with the
-4/4 quiet cell. The final build ran in Bitwig for four minutes on the same
-evening, with Lord Snow songs and no pads. The session log shows no error. §8
-lists what is still open.
+4/4 quiet cell. The final build ran in Bitwig on the same evening. In one pass,
+the author switched through five pads, changed them about 30 times while they
+played, and saved the jam six times. The log shows no error. §8 lists what is
+still open.
 
 The goal of the next sessions is to jam a Kidcrash or Lord Snow song: one loop,
 a quiet part, a heavy part and a break on four pads (`BITWIG.md`), both hands on
@@ -346,23 +347,34 @@ Use it for anything ambiguous or risky; it earns its cost.
 
 ### Next session
 
-1. Look for pads in use in `~/drumgen_output/drumgen.log`: `SWAP -> pad` lines
-   after a `TRANSPORT play` line. The log has no dates, and it holds old pad
-   switches. Count only sessions with a `JAM START` line, because older builds
-   never wrote one. Pad names after `GEN pad` show what each pad holds.
-2. If the author says that the three pads and SAVE JAM work, merge
+1. Know how the pads get used. In the first real session (2026-12-27), the author
+   tried styles and whole songs on the pads. `Quiet` played on one pad, and
+   `Heavy` and `Break` did not play. For later sessions, read
+   `~/drumgen_output/drumgen.log`: `SWAP -> pad` is a switch, `bank edited` is a
+   change on a pad. Count only sessions with a `JAM START` line, because older
+   builds never wrote one.
+2. If the author says that the build is good, merge
    [PR #3](https://github.com/dkoutavas/drumgen/pull/3). If something feels
    wrong, correct it on `plugin-hardening` first.
 3. Do the work below on a new branch from `main` after the merge. Before the
    merge, it makes PR #3 larger with work that nobody heard.
-4. If pads are in use, write one breakdown for Lord Snow and one for Kidcrash:
+4. Close two gaps of SAVE JAM. That first session met both:
+   - A save while the transport plays writes one pass of the last pattern, not
+     the played length: 25 bars in place of 42. All six saves were like that. The
+     open stretch needs the current position as its end (`stitch` in `jam.rs`).
+   - A pad that changes during the jam has its last sound in the whole file. So
+     the file does not hold what the author heard. For that, the ring must keep
+     patterns, not slot numbers. Make a plan first, because this touches memory
+     on the audio thread.
+5. If the three parts get used, write one breakdown for Lord Snow and one for
+   Kidcrash:
    - Measure the loud, slow bars in the brainsnares data (`work/bars/`) or in
      the mined cells with the tag `breakdown`, then write the cell by hand.
    - Name the cell in `SECTION_LOANS` under `breakdown`, and not in a pool,
      because a longer pool changes saved loops. 4/4 is enough to start.
    - All songs of that style then play the new breakdown, also saved ones. This
      is intended. Change the names in `test_the_three_parts_to_jam_on` with it.
-5. Correct three small code faults. They need no listening:
+6. Correct three small code faults. They need no listening:
    - `grid_cells` in `editor.rs` draws an early downbeat in the bar before
      (item 5 of the 2026-08-01 queue). Look at it with `scripts/editor-shots.sh`.
    - `midi_reader.py --retag` erases hand-made tags, for example `mined` and
@@ -371,7 +383,7 @@ Use it for anything ambiguous or risky; it earns its cost.
      `CLAUDE.md`.
    - `app.py` still detects WSL by `/mnt/c`. Use `is_wsl` in
      `platform_paths.py`, and run `scripts/gui-smoke.py`.
-6. Ask the author for one decision: five cells change their HUMANIZE amount from
+7. Ask the author for one decision: five cells change their HUMANIZE amount from
    bar to bar (`humanize_per_bar`). The export drops that field, so the plugin
    plays them with one even feel. A correction changes the feel of saved loops.
 
@@ -444,9 +456,10 @@ with the scripts in §6):
   hand after 13 loud bars that Shrine Of Azura and Dark Cloud share: crash in
   eighths, snare on 2 and 4, kick in pairs, and one kick right after the snare
   on 4. It played in Bitwig on 2026-12-27, and the author gave no verdict yet.
-- SAVE JAM from the first loop (2026-12-27): checked in the plugin window
-  without a DAW (loop, heavy pad, quiet pad: three segments in the file). Not
-  tried in Bitwig yet, and neither is a jam with the arranger loop on.
+- SAVE JAM from the first loop (2026-12-27): used in Bitwig on the same evening.
+  The file holds the opening loop, and each finished part has the played number
+  of bars (12, 63, 31, 28 and 6). The last part does not, see "Next session". A
+  jam with the arranger loop on is not tried yet.
 - The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.
