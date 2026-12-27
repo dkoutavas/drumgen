@@ -43,6 +43,10 @@ CANDIDATES = [
      170, "4:intro 8:blast 4:outro",
      "Heavy outro (and intro): a crash on every downbeat left to ring, half-time "
      "kick and snare, a floor-tom swell on every 4th bar."),
+    ("lord_snow_slow_six_4_4", ["lord_snow"],
+     168, "4:intro 4:verse 4:blast 4:outro",
+     "Quiet Lord Snow: a ride in quarters, one kick, one snare three beats later. "
+     "The cycle is six beats, so the snare moves against the bar."),
 ]
 KIT = ab_render.KIT
 SEED = 11
@@ -59,8 +63,8 @@ def main():
 
     sheet = ["# Intro/outro sketches: audition sheet\n",
              "None of them is in a style pool: adding one also re-maps which cell each "
-             "seed picks in the plugin's loop mode for that style. Songs of these styles "
-             "already borrow them (SECTION_LOANS). General MIDI sounds.\n"]
+             "seed picks in the plugin's loop mode for that style. Songs "
+             "already borrow the first four (SECTION_LOANS). General MIDI sounds.\n"]
     for name, styles, tempo, form, what in CANDIDATES:
         d = os.path.join(args.out, name)
         os.makedirs(d, exist_ok=True)

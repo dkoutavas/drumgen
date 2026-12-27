@@ -3729,6 +3729,50 @@ def _feedback_wash_outro_4_4():
     }
 
 
+def _lord_snow_slow_six_4_4():
+    """Lord Snow quiet: one kick, one snare three beats later, then air. The
+    cycle is six beats long, so over 4/4 it needs three bars to come home and
+    the snare lands on 4, then on 2. The six-beat pulse was measured on the
+    quiet stretch of Shrine Of Azura (Riften); the answers, the ghosts and
+    the way out are written here.
+
+    ponytail: 4/4 only. In 3/4 and 6/8 the meter adapter cuts beat 4, and the
+    first snare with it. A 3/4 twin (kick bar, snare bar) is the way up."""
+    grid = [(bar, beat, 0.0, "ride", 0.93, "soft")
+            for bar in (1, 2, 3) for beat in (1, 2, 3, 4)]
+    grid += [
+        # The cycle, dependable: kick on beats 1 and 7 of 12, snare on 4 and 10.
+        (1, 1, 0.0, "kick", 0.95, "normal"),
+        (1, 4, 0.0, "snare", 0.95, "normal"),
+        (2, 3, 0.0, "kick", 0.95, "normal"),
+        (3, 2, 0.0, "snare", 0.95, "normal"),
+        # The first cycle stays bare, the second one leans into its snare.
+        (1, 3, 0.75, "kick", 0.35, "soft"),
+        (2, 4, 0.25, "kick", 0.75, "soft"),
+        (3, 1, 0.75, "kick", 0.8, "soft"),
+        # Something small moves in the air after a snare.
+        (2, 1, 0.75, "snare_ghost", 0.35, "ghost"),
+        (3, 3, 0.75, "snare_ghost", 0.4, "ghost"),
+        # A cymbal left ringing opens it.
+        (1, 1, 0.0, "crash_1", 0.8, "soft", "1st"),
+        # Way out on the floor tom: bar 4 of a 4-bar intro, the last bar of 2 or 8.
+        (1, 4, 0.5, "tom_floor", 0.8, "soft", "2:2"),
+        (1, 4, 0.75, "tom_floor", 0.8, "normal", "2:2"),
+        (2, 4, 0.5, "tom_floor", 0.8, "soft", "last"),
+        (2, 4, 0.75, "tom_floor", 0.8, "normal", "last"),
+    ]
+    return {
+        "name": "lord_snow_slow_six_4_4",
+        "tags": ["lord_snow", "intro", "outro", "sparse", "atmospheric", "quiet", "generative"],
+        "type": "probability",
+        "time_sig": (4, 4),
+        "num_bars": 3,
+        "humanize": 0.5,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
 CELLS = {cell["name"]: cell for cell in [
     # Phase 1
     _blast_traditional(),
@@ -3865,6 +3909,8 @@ CELLS = {cell["name"]: cell for cell in [
     _motorik_pulse_intro_4_4(),
     _euro_bell_intro_4_4(),
     _feedback_wash_outro_4_4(),
+    # From Riften (2026-12-27), in no pool and no loan until liked
+    _lord_snow_slow_six_4_4(),
 ]}
 
 USER_CELLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "user_cells")

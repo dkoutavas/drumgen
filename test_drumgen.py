@@ -2522,6 +2522,16 @@ class TestSectionLoans:
                         assert _hits_per_quarter(cell, drum) >= 1.5, (style, meter, cell["name"])
 
 
+class TestSlowSix:
+    def test_the_six_beat_cycle_runs_over_the_bar_line(self):
+        """lord_snow_slow_six_4_4: a snare three beats after each kick, a kick
+        three beats after each snare, on every pass of the three bars."""
+        spine = sorted(((e[0] - 1) * 4 + e[1] - 1, e[3])
+                       for e in CELLS["lord_snow_slow_six_4_4"]["grid"]
+                       if e[2] == 0.0 and e[3] in ("kick", "snare"))
+        assert spine == [(0, "kick"), (3, "snare"), (6, "kick"), (9, "snare")]
+
+
 class TestVerse:
     def test_a_verse_blasts_only_where_blasting_is_the_groove(self):
         """zona had no verse tag at all, so one verse in five was a bomb blast."""

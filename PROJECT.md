@@ -126,11 +126,11 @@ PDF drum chart — the notation chain is proven end-to-end. lord_snow reads as
 "pretty confined": three cells don't span Erik Anderson's range yet; widen
 it as more Lord Snow material gets mined.
 
-Scale: 121 cells (32 probability grids, 5 Euclidean, 26 fills) across 30
+Scale: 122 cells (33 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 533 Python + 192 Rust tests green.
+cells, 534 Python + 192 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -234,7 +234,7 @@ in the engine, so the engine stays a faithful port.
 ```bash
 # Python side
 source .venv/bin/activate
-python -m pytest test_drumgen.py -q          # 533 tests
+python -m pytest test_drumgen.py -q          # 534 tests
 python validate_midi.py                      # pipeline sanity
 python export_cells.py                       # after ANY cell_library.py edit
 
@@ -373,6 +373,12 @@ with the scripts in §6):
 - The four intro/outro sketch cells (`scripts/audition_cells.py`): keep,
   rework or drop? Songs of 16 styles open and end on them since 2026-12-27, so
   normal use answers it. To drop one, change its line in `SECTION_LOANS`.
+- `lord_snow_slow_six_4_4` (2026-12-27): the quiet stretch of Shrine Of Azura
+  (*Riften*), measured from the stems (one snare every six ride strokes, the
+  kick halfway) and then written by hand. No pool and no loan has it, so
+  nothing plays it. If it is good, it takes over the intro, outro and
+  atmospheric loans of `lord_snow`. It is weak in 3/4 and 6/8, where the
+  meter adapter cuts beat 4.
 - The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.
