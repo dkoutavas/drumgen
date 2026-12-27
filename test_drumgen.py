@@ -2504,6 +2504,55 @@ class TestSectionLoans:
                         assert _hits_per_quarter(cell, drum) >= 1.5, (style, meter, cell["name"])
 
 
+class TestBlastFeel:
+    """Blasts sounded like a machine: a quarter of the strokes at exactly 127,
+    and the snare on the grid (styles/drumgen-style-dna.md wants it late)."""
+
+    @staticmethod
+    def _feel(style):
+        """Loudest kick or snare, and how late the snare is against the kick, in
+        ms, for a blast section at 40% humanize over 10 seeds."""
+        tempo, ticks = 168, {"kick": [], "snare": []}
+        loudest = 0
+        for seed in range(10):
+            result = assemble_arrangement(style, "8:blast", tempo=tempo, humanize=0.4, seed=seed,
+                                          generative=True)
+            for tick, instrument, velocity in result["events"]:
+                if instrument in ticks:
+                    ticks[instrument].append((tick + 60) % 120 - 60)
+                    loudest = max(loudest, velocity)
+        mean = {inst: sum(offs) / len(offs) for inst, offs in ticks.items()}
+        return loudest, (mean["snare"] - mean["kick"]) * 60000 / tempo / DEFAULT_PPQ
+
+    def test_a_blast_breathes_and_its_snare_is_late(self):
+        loudest, late_ms = self._feel("screamo")
+        assert loudest < 127
+        assert 2 < late_ms < 5
+
+    def test_a_burst_beat_stays_a_burst(self):
+        """Its flam (0.02 beats, 7 ms here) is in the cell, and the late snare
+        adds to it. The style guide (1B) allows 5 to 15 ms."""
+        loudest, late_ms = self._feel("liturgy")
+        assert loudest < 127
+        assert 8 < late_ms < 15
+
+    @pytest.mark.parametrize("cell, loose", [
+        ("blast_traditional", True), ("euclid_blackmetal_pulse_4_4", True),
+        ("liturgy_burst_beat", True), ("fill_blast_stutter_4_4", False), ("motorik_build", False),
+    ])
+    def test_only_a_blast_groove_gets_the_loose_timing(self, cell, loose, monkeypatch):
+        seen = []
+        real = Humanizer.humanize_timing
+
+        def spy(self, *args, blast=False, **kwargs):
+            seen.append(blast)
+            return real(self, *args, blast=blast, **kwargs)
+
+        monkeypatch.setattr(Humanizer, "humanize_timing", spy)
+        assemble(cell_name=cell, bars=2, seed=1)
+        assert any(seen) == loose
+
+
 # ── GUI pattern preview (pattern_text.py) ────────────────────────────────────
 
 class TestPatternPreview:

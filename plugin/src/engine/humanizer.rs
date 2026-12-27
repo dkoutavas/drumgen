@@ -5,6 +5,13 @@ use rand::SeedableRng;
 
 use super::cell::{Instrument, VelocityLevel};
 
+/// Blasts: the snare lands late and everything wobbles more
+/// (styles/drumgen-style-dna.md, 1A and 7A). Mirrors Python.
+/// ponytail: 1.5 is a first value nobody has heard. If blasts sound sloppy or
+/// still stiff, change it here and in humanizer.py.
+const BLAST_SNARE_LATE_MS: f64 = 8.0;
+const BLAST_JITTER: f64 = 1.5;
+
 /// Section drift profiles — how timing shifts across bars within a section.
 fn drift_profile(section_type: &str) -> Option<&'static str> {
     match section_type {
@@ -208,11 +215,22 @@ impl Humanizer {
 
     /// Humanize timing for a hit at the given absolute tick position.
     /// Returns adjusted absolute tick (clamped to >= 0).
-    pub fn humanize_timing(&mut self, abs_tick: i64, instrument: Instrument, tempo_bpm: f64, ppq: i64) -> i64 {
+    /// `blast`: the left hand cannot keep up, so the snare lands late and
+    /// everything wobbles more. Mirrors Python.
+    pub fn humanize_timing(
+        &mut self, abs_tick: i64, instrument: Instrument, tempo_bpm: f64, ppq: i64, blast: bool,
+    ) -> i64 {
         let ms_per_tick = (60000.0 / tempo_bpm) / ppq as f64;
-        let tendency_ms = Self::timing_tendency(instrument);
+        let tendency_ms = if blast && instrument == Instrument::Snare {
+            BLAST_SNARE_LATE_MS
+        } else {
+            Self::timing_tendency(instrument)
+        };
         let tendency_ticks = (tendency_ms * self.humanize_amount / ms_per_tick) as i64;
-        let jitter_ms = self.gauss(0.0, 6.0 * self.humanize_amount);
+        let mut jitter_ms = self.gauss(0.0, 6.0 * self.humanize_amount);
+        if blast {
+            jitter_ms *= BLAST_JITTER;
+        }
         let jitter_ticks = (jitter_ms / ms_per_tick) as i64;
         (abs_tick + tendency_ticks + jitter_ticks).max(0)
     }
@@ -471,7 +489,7 @@ mod tests {
     fn test_humanize_at_zero() {
         let mut h = Humanizer::new(0.0, 42);
         // At humanize=0, timing should still work but with minimal jitter
-        let tick = h.humanize_timing(1000, Instrument::Kick, 120.0, 480);
+        let tick = h.humanize_timing(1000, Instrument::Kick, 120.0, 480, false);
         // Should be close to 1000 (kick has 0ms tendency)
         assert!((tick - 1000).abs() < 50);
     }

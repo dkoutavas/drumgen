@@ -69,7 +69,7 @@ CASES = [
      "The floor tom. BEFORE: the same five-hit figure in all eight bars. AFTER: no two "
      "bars alike, the figure drifts against the bar line (polymeter)."),
     ("08-control-unchanged", "448048c",
-     ["--cell", "blast_traditional", "--bars", "4", "--tempo", "200", "--seed", "1",
+     ["--cell", "dbeat_standard", "--bars", "4", "--tempo", "200", "--seed", "1",
       "--humanize", "0.3"],
      "CONTROL: nothing in this take was touched. Before and after should be the "
      "same file (the sheet says whether the MIDI bytes match)."),

@@ -153,11 +153,22 @@ class Humanizer:
         vel = self.rng.randint(center - scaled_variance, center + scaled_variance)
         return max(1, min(127, vel))
 
-    def humanize_timing(self, abs_tick, instrument, tempo_bpm, ppq=480):
+    # Blasts: the left hand cannot keep up, so the snare lands late and
+    # everything wobbles more (styles/drumgen-style-dna.md, 1A and 7A).
+    # ponytail: 1.5 is a first value nobody has heard. If blasts sound sloppy
+    # or still stiff, change it here and in humanizer.rs.
+    BLAST_SNARE_LATE_MS = 8.0
+    BLAST_JITTER = 1.5
+
+    def humanize_timing(self, abs_tick, instrument, tempo_bpm, ppq=480, blast=False):
         ms_per_tick = (60000.0 / tempo_bpm) / ppq
         tendency_ms = self.TIMING_TENDENCIES.get(instrument, 0)
+        if blast and instrument == "snare":
+            tendency_ms = self.BLAST_SNARE_LATE_MS
         tendency_ticks = int(tendency_ms * self.humanize_amount / ms_per_tick)
         jitter_ms = self.rng.gauss(0, 6 * self.humanize_amount)
+        if blast:
+            jitter_ms *= self.BLAST_JITTER
         jitter_ticks = int(jitter_ms / ms_per_tick)
         return max(0, abs_tick + tendency_ticks + jitter_ticks)
 

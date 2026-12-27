@@ -472,6 +472,12 @@ def _process_bar(bar_number, cell_bar, active_hits, active_cell, humanizer,
     saved = humanizer.humanize_amount
     humanizer.humanize_amount = h_amount
 
+    # Blast strokes sat at the velocity ceiling: accents centre on 116, and the
+    # section's +7 pushed a quarter of them to exactly 127, all equally loud.
+    # Kick and snare skip the boost; the cymbals keep it and carry the lift.
+    # Layer mode passes a mixed cell without tags or role: never a blast.
+    is_blast = "blast" in active_cell.get("tags", ()) and active_cell["role"] == "groove"
+
     bar_hits = [h for h in active_hits if h[0] == cell_bar]
 
     # Meter adapter. The bar's meter can differ from the cell's: a song-mode
@@ -492,7 +498,7 @@ def _process_bar(bar_number, cell_bar, active_hits, active_cell, humanizer,
             is_upbeat = abs(sub - 0.5) < 0.01
             abs_tick = humanizer.apply_swing(abs_tick, is_upbeat, swing, beat_ticks)
 
-        abs_tick = humanizer.humanize_timing(abs_tick, instrument, tempo, ppq)
+        abs_tick = humanizer.humanize_timing(abs_tick, instrument, tempo, ppq, blast=is_blast)
 
         # Section drift: shift all hits by drift amount
         if section_drift_ms != 0.0:
@@ -502,7 +508,10 @@ def _process_bar(bar_number, cell_bar, active_hits, active_cell, humanizer,
         velocity = humanizer.humanize_velocity(vel_level, instrument)
         # Velocity contour: wrist pattern + beat-1 emphasis for cymbals
         velocity = humanizer.velocity_contour(velocity, instrument, beat, sub)
-        velocity = max(1, min(127, velocity + velocity_offset))
+        offset = velocity_offset
+        if is_blast and instrument in ("kick", "snare"):
+            offset = min(offset, 0)
+        velocity = max(1, min(127, velocity + offset))
         events.append((abs_tick, instrument, velocity))
 
     humanizer.humanize_amount = saved
