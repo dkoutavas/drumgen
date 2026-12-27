@@ -19302,16 +19302,113 @@
     ]
   },
   "section_loans": {
+    "atdi": {
+      "intro": "dc_pulse_intro_4_4",
+      "outro": "dc_pulse_intro_4_4",
+      "atmospheric": "dc_pulse_intro_4_4",
+      "build": "daitro_quiet_build"
+    },
     "black_metal": {
       "blast": "liturgy_burst_beat"
     },
+    "blast": {
+      "intro": "feedback_wash_outro_4_4",
+      "outro": "feedback_wash_outro_4_4",
+      "atmospheric": "blackmetal_atmospheric",
+      "build": "deafheaven_build_to_blast"
+    },
+    "dbeat": {
+      "intro": "feedback_wash_outro_4_4",
+      "outro": "feedback_wash_outro_4_4",
+      "atmospheric": "blackmetal_atmospheric",
+      "build": "daitro_quiet_build"
+    },
+    "drive_like_jehu": {
+      "intro": "dc_pulse_intro_4_4",
+      "outro": "dc_pulse_intro_4_4",
+      "atmospheric": "dc_pulse_intro_4_4",
+      "build": "daitro_quiet_build"
+    },
+    "faraquet": {
+      "intro": "euro_bell_intro_4_4",
+      "outro": "euro_bell_intro_4_4",
+      "atmospheric": "euro_bell_intro_4_4",
+      "build": "daitro_quiet_build"
+    },
+    "fugazi": {
+      "intro": "dc_pulse_intro_4_4",
+      "outro": "dc_pulse_intro_4_4",
+      "atmospheric": "dc_pulse_intro_4_4",
+      "build": "daitro_quiet_build"
+    },
+    "kidcrash": {
+      "intro": "euro_bell_intro_4_4",
+      "outro": "euro_bell_intro_4_4",
+      "atmospheric": "euro_bell_intro_4_4",
+      "build": "daitro_quiet_build"
+    },
+    "liturgy": {
+      "intro": "feedback_wash_outro_4_4",
+      "outro": "feedback_wash_outro_4_4",
+      "atmospheric": "blackmetal_atmospheric",
+      "build": "deafheaven_build_to_blast"
+    },
     "lord_snow": {
+      "intro": "feedback_wash_outro_4_4",
+      "outro": "feedback_wash_outro_4_4",
+      "atmospheric": "feedback_wash_outro_4_4",
       "blast": "emoviolence_blast_crash"
     },
+    "noise_rock": {
+      "build": "unwound_dynamics"
+    },
+    "post_punk": {
+      "intro": "motorik_pulse_intro_4_4",
+      "outro": "motorik_pulse_intro_4_4",
+      "atmospheric": "motorik_pulse_intro_4_4",
+      "build": "motorik_build"
+    },
+    "posthardcore": {
+      "intro": "dc_pulse_intro_4_4",
+      "outro": "dc_pulse_intro_4_4",
+      "atmospheric": "dc_pulse_intro_4_4",
+      "build": "daitro_quiet_build"
+    },
+    "preoccupations": {
+      "intro": "motorik_pulse_intro_4_4",
+      "outro": "motorik_pulse_intro_4_4",
+      "atmospheric": "motorik_pulse_intro_4_4",
+      "build": "motorik_build"
+    },
+    "q_and_not_u": {
+      "intro": "dc_pulse_intro_4_4",
+      "outro": "dc_pulse_intro_4_4",
+      "atmospheric": "dc_pulse_intro_4_4",
+      "build": "daitro_quiet_build"
+    },
     "raein": {
+      "intro": "euro_bell_intro_4_4",
+      "outro": "euro_bell_intro_4_4",
+      "atmospheric": "euro_bell_intro_4_4",
+      "build": "daitro_quiet_build",
       "blast": "daitro_blast_release"
     },
+    "shame": {
+      "intro": "motorik_pulse_intro_4_4",
+      "outro": "motorik_pulse_intro_4_4",
+      "atmospheric": "motorik_pulse_intro_4_4",
+      "build": "motorik_build"
+    },
+    "wipers": {
+      "intro": "motorik_pulse_intro_4_4",
+      "outro": "motorik_pulse_intro_4_4",
+      "atmospheric": "motorik_pulse_intro_4_4",
+      "build": "motorik_build"
+    },
     "zona": {
+      "intro": "zona_atmos_4_4",
+      "outro": "zona_atmos_4_4",
+      "atmospheric": "zona_atmos_4_4",
       "blast": "zona_bomb_blast_4_4"
     }
   },

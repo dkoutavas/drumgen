@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 
 import ab_render  # noqa: E402  (render/chart helpers and tool checks)
 from assembler import assemble, assemble_arrangement  # noqa: E402
-from cell_library import STYLE_POOLS  # noqa: E402
+from cell_library import SECTION_LOANS, STYLE_POOLS  # noqa: E402
 from midi_engine import write_midi  # noqa: E402
 
 # cell, styles it is written for (first one is used for the song), tempo,
@@ -58,9 +58,9 @@ def main():
     kit = os.path.join(REPO, "kit_mappings", f"{KIT}.json")
 
     sheet = ["# Intro/outro sketches: audition sheet\n",
-             "Unheard sketches. None of them is in a style pool yet: adding one also "
-             "re-maps which cell each seed picks in the plugin's loop mode for that "
-             "style, so that is a decision for after the listen. General MIDI sounds.\n"]
+             "None of them is in a style pool: adding one also re-maps which cell each "
+             "seed picks in the plugin's loop mode for that style. Songs of these styles "
+             "already borrow them (SECTION_LOANS). General MIDI sounds.\n"]
     for name, styles, tempo, form, what in CANDIDATES:
         d = os.path.join(args.out, name)
         os.makedirs(d, exist_ok=True)
@@ -73,11 +73,14 @@ def main():
         ab_render.chart(mid, os.path.join(d, "loop"), pdf)
 
         style = styles[0]
-        STYLE_POOLS[style].append(name)          # this process only
+        # This process only. A loan would play instead of the candidate.
+        STYLE_POOLS[style].append(name)
+        loans = SECTION_LOANS.pop(style, {})
         try:
             song = assemble_arrangement(style, form, tempo=tempo, humanize=0.5, seed=SEED)
         finally:
             STYLE_POOLS[style].remove(name)
+            SECTION_LOANS[style] = loans
         mid = os.path.join(d, f"song-{style}.mid")
         write_midi(song["events"], tempo, song["time_signatures"], kit, mid)
         ab_render.render(mid, os.path.join(d, f"song-{style}.mp3"))

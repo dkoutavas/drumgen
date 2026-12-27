@@ -600,6 +600,17 @@ mod tests {
         }
     }
 
+    /// The loans reach the plugin: the table is data in builtin.json, and a
+    /// missing or misspelled entry would fall back to the pool without a word.
+    #[test]
+    fn a_song_opens_with_the_borrowed_cell() {
+        let gen = GenerationManager::new();
+        let style = gen.style_names().iter().position(|s| s == "fugazi").unwrap() as i32;
+        let r = GenRequest { style, song: 1, ..req(7) };
+        let p = build_pattern(&gen, &r).expect("the song builds");
+        assert_eq!(p.sections[0], ("intro".to_string(), 2, "dc_pulse_intro_4_4".to_string()));
+    }
+
     fn serve_once(worker: &GenWorker, seed: u64) -> Arc<Pattern> {
         assert!(worker.request(req(seed)), "request must be accepted on an empty queue");
         worker.recv_timeout(Duration::from_secs(5)).expect("worker delivers a pattern")

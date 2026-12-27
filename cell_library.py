@@ -3583,13 +3583,13 @@ def _zona_lift_6_8():
     }
 
 
-# ── Intro/outro sketches (2026-10-12): NOT in any pool until heard ───────────
+# ── Intro/outro sketches (2026-10-12): in no pool, songs borrow them ─────────
 # The 2026-10-12 matrix: intro and outro were coin flips in 14-15 of 30 plugin
 # pools, and those pools are the DC/post-hardcore family, the post-punk
 # family, raein/faraquet, and blast/dbeat/liturgy/lord_snow. One sketch per
 # family. They live in the library (so --cell and the renders can play them)
-# but join no STYLE_POOLS entry until the author has heard them: adding a cell
-# to a pool also re-maps which cell every seed picks in plugin loop mode.
+# but join no STYLE_POOLS entry: adding a cell to a pool re-maps which cell
+# every seed picks in plugin loop mode. Songs play them through SECTION_LOANS.
 # Tags score intro/outro/atmospheric (sparse, atmospheric, quiet) and avoid the
 # verse/chorus/blast/breakdown vocabulary so they never compete there.
 
@@ -4045,20 +4045,57 @@ SECTION_PREFERENCES = {
     "outro": ["sparse", "atmospheric", "quiet"],
 }
 
+
+def _quiet_loans(cell_name, **more):
+    """One quiet cell for intro, outro and atmospheric, plus other sections."""
+    return {"intro": cell_name, "outro": cell_name, "atmospheric": cell_name, **more}
+
+
+_BELL_LOANS = _quiet_loans("euro_bell_intro_4_4", build="daitro_quiet_build")
+_DC_LOANS = _quiet_loans("dc_pulse_intro_4_4", build="daitro_quiet_build")
+_POST_PUNK_LOANS = _quiet_loans("motorik_pulse_intro_4_4", build="motorik_build")
+_EXTREME_LOANS = {
+    "intro": "feedback_wash_outro_4_4",
+    "outro": "feedback_wash_outro_4_4",
+    "atmospheric": "blackmetal_atmospheric",
+    "build": "deafheaven_build_to_blast",
+}
+
 # Loans: the cell a style plays in one section IN PLACE of its pool, because
 # the pool has no cell that suits the section, or not in every meter. The pools
 # stay as they are on purpose: a loop picks from the pool by seed, so a longer
 # pool changes every saved loop of the style. Only songs read this table.
 # When a style gets its own cell for a section, remove the entry here.
 SECTION_LOANS = {
+    "raein": {**_BELL_LOANS, "blast": "daitro_blast_release"},
+    "faraquet": _BELL_LOANS,
+    "kidcrash": _BELL_LOANS,
+    "posthardcore": _DC_LOANS,
+    "fugazi": _DC_LOANS,
+    "q_and_not_u": _DC_LOANS,
+    "drive_like_jehu": _DC_LOANS,
+    "atdi": _DC_LOANS,
+    "post_punk": _POST_PUNK_LOANS,
+    "preoccupations": _POST_PUNK_LOANS,
+    "shame": _POST_PUNK_LOANS,
+    "wipers": _POST_PUNK_LOANS,
+    "blast": _EXTREME_LOANS,
+    "liturgy": _EXTREME_LOANS,
+    # deafheaven_build_to_blast ends in a real blast; d-beat bands do not.
+    "dbeat": {**_EXTREME_LOANS, "build": "daitro_quiet_build"},
+    # Its loudest cell has one kick per quarter note, which is no blast.
+    "lord_snow": _quiet_loans("feedback_wash_outro_4_4", blast="emoviolence_blast_crash"),
     # Its only 7/8 cell is a quiet one, and a 7/8 blast played that.
     "black_metal": {"blast": "liturgy_burst_beat"},
-    # Its loudest cell has one kick per quarter note, which is no blast.
-    "lord_snow": {"blast": "emoviolence_blast_crash"},
-    "raein": {"blast": "daitro_blast_release"},
-    # Same as black_metal: its 6/8 and 7/8 cells do not blast.
-    "zona": {"blast": "zona_bomb_blast_4_4"},
+    # The same in reverse: its odd-meter cells are neither quiet nor a blast.
+    "zona": _quiet_loans("zona_atmos_4_4", blast="zona_bomb_blast_4_4"),
+    # Its quiet build is in 4/4, its other meters only have grooves.
+    "noise_rock": {"build": "unwound_dynamics"},
 }
+# The CLI-only aliases share the pool of their twin, so they share its loans.
+SECTION_LOANS["math"] = SECTION_LOANS["faraquet"]
+SECTION_LOANS["blood_brothers"] = SECTION_LOANS["atdi"]
+SECTION_LOANS["dry_cleaning"] = SECTION_LOANS["preoccupations"]
 
 
 def get_section_loan(style, section_type):

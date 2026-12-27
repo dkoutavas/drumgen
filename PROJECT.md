@@ -130,7 +130,7 @@ Scale: 121 cells (32 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 531 Python + 191 Rust tests green.
+cells, 533 Python + 192 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -150,7 +150,8 @@ without ears" where a Linux box could, and built what needs no host:
   ends `await_pending` at once (`Published::Failed`).
 - Corpus blockers: auto-tagging detects `quiet` and `build`, and every style
   pool is reachable by an import tag.
-- Four intro/outro sketch cells, in no pool until heard.
+- Four intro/outro sketch cells, in no pool. Songs borrow them since
+  2026-12-27 (`SECTION_LOANS`).
 - Two editor glyphs no font had (the DICE die, the telegraph arrow) drew as
   boxes; found by the screenshots, fixed, and guarded by a test.
 
@@ -233,7 +234,7 @@ in the engine, so the engine stays a faithful port.
 ```bash
 # Python side
 source .venv/bin/activate
-python -m pytest test_drumgen.py -q          # 531 tests
+python -m pytest test_drumgen.py -q          # 533 tests
 python validate_midi.py                      # pipeline sanity
 python export_cells.py                       # after ANY cell_library.py edit
 
@@ -370,7 +371,8 @@ with the scripts in §6):
 - Generated songs in Bitwig: ▶ past the hand-written ones, a pad that stores a form surviving a project reload, a host meter
   flip under Auto re-baking a form pad, and the `SONG` line in the log.
 - The four intro/outro sketch cells (`scripts/audition_cells.py`): keep,
-  rework or drop, and whether each joins its pools (see the matrix below).
+  rework or drop? Songs of 16 styles open and end on them since 2026-12-27, so
+  normal use answers it. To drop one, change its line in `SECTION_LOANS`.
 - The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.
@@ -475,15 +477,18 @@ fugazi, q_and_not_u, drive_like_jehu, atdi), post-punk (post_punk,
 preoccupations, shame, wipers), raein and faraquet, and blast/dbeat/liturgy
 (+ lord_snow for outro). One sketch per family was authored 2026-10-12
 (`dc_pulse_intro_4_4`, `motorik_pulse_intro_4_4`, `euro_bell_intro_4_4`,
-`feedback_wash_outro_4_4`). They are in the library but in NO pool, awaiting
-the author's ears (`scripts/audition_cells.py` renders them; in a song each
-wins intro and outro and nothing else). Joining pools would close the intro
-and outro gaps for every pool listed, and also re-map which cell each seed
-picks in plugin loop mode for those styles.
+`feedback_wash_outro_4_4`). They are in NO pool, because joining one re-maps
+which cell each seed picks in loop mode. Since 2026-12-27 songs borrow them,
+and existing quiet cells for build and atmospheric, through `SECTION_LOANS`.
+With that, every intro, build, atmospheric section and outro plays a fitting
+cell in every meter, except a zona build in 7/8, which keeps its own groove.
+The table above is the pools alone. A cell written for one style still beats a
+shared one: write it, add it to the pool, remove the loan.
 
 Blast is settled: 12 styles blast in every meter (four of them through a loan,
-see `SECTION_LOANS`), and 18 do not and say PEAK. Intro and outro are the honest next targets: sparse,
-deconstructing material most pools genuinely lack.
+see `SECTION_LOANS`), and 18 do not and say PEAK. Intro and outro have loans, but four to
+five styles share each one: sparse, deconstructing material of their own is
+still the honest next target.
 
 Two cheap fixes were measured and rejected — do not re-propose them:
 appending each section's own name to its preference list changes 4 picks of 288
@@ -504,17 +509,15 @@ question as "unwound shouldn't blast", and it is the author's.
 
 Queued, gated on need:
 - Intro/outro cells for the pools that lack them (the intro/outro rows
-  above): four sketches exist, one per family; their verdict decides whether
-  the rest get authored in that shape. Generated forms lean on intro, outro
-  and atmospheric sections, so these gaps now show in every form, not just
-  the nine shipped songs (a posthardcore Arc landed its atmospheric close on
-  `slint_explosion`).
+  above): four sketches exist, one per family, and songs borrow them; their
+  verdict decides whether the rest get authored in that shape.
 - Tagging the 17 mute cells. Cheap, but measured as low-yield on its own;
   worth doing alongside authoring rather than in place of it.
 - Corpus stage: two of its three blockers are closed (2026-10-12).
   `auto_tag_cell` now detects `quiet` and `build`/`crescendo` (thresholds pinned
   to authored cells), so imported material can win intro, build, atmospheric
-  and outro sections in the CLI/GUI; and `TAG_TO_POOLS` reaches every pool
+  and outro sections in the CLI/GUI (not where the style has a loan: remove the
+  `SECTION_LOANS` entry first); and `TAG_TO_POOLS` reaches every pool
   (style-name tags such as `zona`, `fugazi`, `raein`, applied by hand like the
   mined cells' provenance tags). The third stays by design: `export_cells.py`
   keeps imported cells out of the plugin, so Song Mode in the plugin only ever

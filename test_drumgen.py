@@ -2494,6 +2494,24 @@ class TestSectionLoans:
         assert "daitro_blast_release" not in STYLE_POOLS["raein"]
         assert len(kicks) >= 1.5 * 8, "raein has no blast of its own"
 
+    def test_quiet_sections_play_a_cell_that_fits_in_every_meter(self):
+        """In 4/4, 59 of 120 pairs of style and quiet section had no fitting
+        cell and played a normal groove."""
+        bad = {(style, section, meter, cell["name"])
+               for style in STYLE_POOLS for section in ("intro", "build", "atmospheric", "outro")
+               for meter, cell in _section_picks(style, section)
+               if not set(SECTION_PREFERENCES[section]) & set(cell["tags"])}
+        # A native 7/8 groove beats a 4/4 build cut to 7/8.
+        assert bad == {("zona", "build", (7, 8), "zona_comp_7_8")}
+
+    def test_an_opening_or_ending_is_not_as_busy_as_a_groove(self):
+        """A tag is not a promise: kidcrash opened on kidcrash_tumble, which is
+        tagged sparse and plays 3 loud hits per quarter note."""
+        bad = {(style, section, meter, cell["name"])
+               for style in STYLE_POOLS for section in ("intro", "atmospheric", "outro")
+               for meter, cell in _section_picks(style, section) if _hits_per_quarter(cell) > 2.5}
+        assert bad == set()
+
     def test_a_cell_that_blasts_by_tag_blasts_by_note(self):
         """The plugin says BLAST when the cell has the tag, so the tag has to be
         true for every cell that can win. The basic blast has 2 of each."""
