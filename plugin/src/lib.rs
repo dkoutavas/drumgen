@@ -151,6 +151,34 @@ impl SlotWatch {
     }
 }
 
+/// What a press on a stored or empty pad does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Press {
+    /// Play it from the next bar.
+    Queue,
+    /// Stay on the playing pad: drop the one that waits.
+    Unqueue,
+    /// Leave the bank: the params drive playback again.
+    Leave,
+    Ignore,
+}
+
+/// An empty pad does nothing: silence would be a worse answer to a mis-hit.
+/// A second hit on the playing pad does nothing either when it comes from a
+/// MIDI pad, because a double hit in a jam must not end the jam. A mouse click
+/// there is on purpose.
+fn press(slot: i32, stored: bool, midi: bool, active: i32, queued: i32) -> Press {
+    if slot != active {
+        if stored { Press::Queue } else { Press::Ignore }
+    } else if midi {
+        Press::Ignore
+    } else if queued >= 0 {
+        Press::Unqueue
+    } else {
+        Press::Leave
+    }
+}
+
 fn classify_change(desired: &ParamSnapshot, requested: &ParamSnapshot) -> ChangeKind {
     let user_discrete = desired.style != requested.style
         || desired.bars != requested.bars
@@ -253,7 +281,7 @@ struct Drumgen {
     /// Pre-generated pattern per slot, owned by the audio thread. Fixed array:
     /// no allocation, and an `Arc` clone on a trigger is just a refcount bump.
     slot_patterns: [Option<Arc<Pattern>>; params::BANK_SLOTS],
-    /// Bit i = slot i needs (re)generating. Set on an epoch change or a tempo
+    /// Bit i = slot i needs (re)generating. Set on a bank change or a tempo
     /// move; cleared as requests are accepted by the worker.
     slot_dirty: u16,
     /// Subset of `slot_dirty` that must regenerate whatever the pad's meter
@@ -266,8 +294,6 @@ struct Drumgen {
     /// Requests the worker accepted but never answered (a build that panicked,
     /// a delivery dropped on a full channel) get re-requested.
     slot_watch: SlotWatch,
-    /// Last bank epoch this thread acted on.
-    bank_epoch_seen: u32,
     /// Slot currently playing, -1 = bank inactive (params drive playback).
     active_slot: i32,
     /// Slot waiting for the next bar boundary, -1 = none.
@@ -343,7 +369,6 @@ impl Default for Drumgen {
             slot_dirty: 0,
             dirty_force: 0,
             slot_watch: SlotWatch::default(),
-            bank_epoch_seen: 0,
             active_slot: -1,
             queued_slot: -1,
             origin: 0.0,
@@ -731,7 +756,7 @@ impl Plugin for Drumgen {
         // a slot with no pattern is a dead pad. Not the audio thread yet, so a
         // plain lock is fine. Warms even when the host claims Offline — Bitwig
         // labels its LIVE engine that way (see pump_slots).
-        self.bank_epoch_seen = self.params.bank.epoch.load(Ordering::Relaxed);
+        self.params.bank.changed.store(0, Ordering::Relaxed);
         let filled = self.params.bank.lock().filled_mask();
         // Republish which pads hold a snapshot: the trigger gate reads this, and
         // a restored project must accept a press before anything else happens.
@@ -987,13 +1012,11 @@ impl Plugin for Drumgen {
         }
         self.last_desired = desired;
 
-        // 3b. Bank: a changed epoch means the GUI stored, cleared or restored a
-        // slot — re-generate everything rather than tracking which cell moved.
-        let epoch = self.params.bank.epoch.load(Ordering::Relaxed);
-        if epoch != self.bank_epoch_seen {
-            self.bank_epoch_seen = epoch;
-            self.mark_dirty(u16::MAX, true);
-            self.log(worker::LogEvent::Dirty { mask: u16::MAX, cause: 0 });
+        // 3b. Bank: the slots that the GUI stored, edited, cleared or restored.
+        let changed = self.params.bank.changed.swap(0, Ordering::Relaxed) as u16;
+        if changed != 0 {
+            self.mark_dirty(changed, true);
+            self.log(worker::LogEvent::Dirty { mask: changed, cause: 0 });
         }
         // Re-request any slot whose answer never came.
         let lost = self.slot_watch.tick(num_samples);
@@ -1015,17 +1038,41 @@ impl Plugin for Drumgen {
             // the generation window must still take, or the pad looks dead for
             // no visible reason. The swap below simply waits for the pattern.
             let stored = self.params.bank.stored.load(Ordering::Relaxed) & (1 << slot) != 0;
-            // An empty pad and a re-press of what is already playing both do
-            // nothing — silence would be a worse answer to a mis-hit pad.
-            let accepted = stored && slot != self.active_slot;
-            if accepted {
-                self.queued_slot = slot;
+            let midi = midi_trigger.is_some();
+            let pressed = press(slot, stored, midi, self.active_slot, self.queued_slot);
+            let mut done = true;
+            match pressed {
+                Press::Queue => self.queued_slot = slot,
+                Press::Ignore => {}
+                Press::Unqueue => self.queued_slot = -1,
+                Press::Leave => {
+                    // The pad replaced the params' pattern, so ask for it again,
+                    // unless it is on its way or already waits in `pending`.
+                    let waiting = self.pending.is_some();
+                    if !waiting && !sent_now {
+                        let g = self.next_gen();
+                        sent_now =
+                            self.worker.as_ref().is_some_and(|w| w.request(desired.to_request(g)));
+                    }
+                    done = waiting || sent_now;
+                    if done {
+                        self.end_jam_run(params::JAM_END_EXIT);
+                        self.exit_bank();
+                    } else {
+                        // The worker is busy: press again in the next buffer.
+                        self.params.bank.trigger.store(slot + 1, Ordering::Relaxed);
+                    }
+                }
             }
-            self.log(worker::LogEvent::Trigger {
-                slot: slot as u8,
-                midi: midi_trigger.is_some(),
-                accepted,
-            });
+            if done {
+                let slot = slot as u8;
+                self.log(match pressed {
+                    Press::Unqueue | Press::Leave => {
+                        worker::LogEvent::Leave { slot, unqueued: pressed == Press::Unqueue }
+                    }
+                    _ => worker::LogEvent::Trigger { slot, midi, accepted: pressed == Press::Queue },
+                });
+            }
         }
 
         // Offline render: this thread is not real time (the host is rendering
@@ -1305,6 +1352,17 @@ mod tests {
     }
 
     #[test]
+    fn a_click_on_the_playing_pad_leaves_it_and_a_double_hit_does_not() {
+        let (mouse, midi) = (false, true);
+        assert_eq!(press(2, true, mouse, -1, -1), Press::Queue);
+        assert_eq!(press(2, true, midi, 0, -1), Press::Queue);
+        assert_eq!(press(2, false, mouse, 0, -1), Press::Ignore, "an empty pad");
+        assert_eq!(press(0, true, midi, 0, -1), Press::Ignore, "a double hit in a jam");
+        assert_eq!(press(0, true, mouse, 0, -1), Press::Leave);
+        assert_eq!(press(0, true, mouse, 0, 2), Press::Unqueue, "changed your mind: stay here");
+    }
+
+    #[test]
     fn host_meter_flip_is_not_a_user_tweak() {
         // THE field bug: Bitwig 4/4 → 3/4 under METER=Auto changed the
         // effective meter, which the old code read as a discrete tweak and
@@ -1406,7 +1464,7 @@ mod tests {
             form_name: String::new(),
             form_seed: 0,
         });
-        bank.bump();
+        bank.bump(1 << 1);
 
         let (gens, _, _) = plan_pump(u16::MAX, &bank.lock());
         let g = gens[1].expect("song-mode slot must produce a request");
@@ -1513,9 +1571,9 @@ mod tests {
             form_name: String::new(),
             form_seed: 0,
         });
-        bank.bump();
+        bank.bump(1);
 
-        // What the audio thread does on the epoch change.
+        // What the audio thread does when a slot changed.
         let (gens, empty, _) = plan_pump(u16::MAX, &bank.lock());
         assert!(gens[0].is_some(), "the stored slot must produce a request");
         assert_eq!(empty & 1, 0, "a filled slot is never treated as empty");

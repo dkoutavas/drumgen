@@ -110,7 +110,8 @@ verified in Bitwig (the last one via the session log, not screenshots):
 - The pattern bank: 16 pads, each a stored param snapshot with a
   pre-generated pattern. MIDI notes 36–51 or pad clicks switch playback on
   the next barline. A host time-signature flip re-bakes Auto pads and keeps
-  the playing pad; only a user tweak exits the bank.
+  the playing pad. The editor changes a playing pad in place, and a click on
+  that pad (or a host-side param change) leaves the bank.
 - The session log at `~/drumgen_output/drumgen.log`: one line per decision
   (trigger, swap, bank exit, dirty cause, each generation). Field debugging
   now reads a text file instead of annotated screenshots.
@@ -127,7 +128,7 @@ Scale: 121 cells (32 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 520 Python + 183 Rust tests green.
+cells, 520 Python + 187 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -335,7 +336,7 @@ From 2026-10-18 (the merge that brought the jam recorder across):
   sound from bar 1 (the origin re-anchors to the timeline on start).
 - The drum-channel MIDI guard: notes on the drum channel must not fire pads.
 
-From 2026-12-27 (editor simplification, steps 1 to 3 of 5 and the style panel; seen in the
+From 2026-12-27 (editor simplification, steps 1 to 4 of 5; seen in the
 headless standalone build only):
 
 - LOOP / SONG in Bitwig: is every hand-written song under the layout where you
@@ -432,8 +433,10 @@ The 2026-08-01 queue, in order:
    once instead of stalling 500 ms. It remains a real-time violation by
    design; removing it needs a reliable live/offline signal Bitwig does not
    give.
-5. Editing a stored pad means trigger → tweak (exits bank) → re-store. If
-   that grates mid-jam, add a "recall pad to knobs" gesture.
+5. ~~Editing a stored pad means trigger → tweak (exits bank) → re-store~~ built
+   2026-12-27: the controls edit the playing pad, UNDO EDITS goes back. SAVE JAM
+   exports each pad as it is at that moment, so an edit in mid-jam changes that
+   pad in the whole export. If that matters, the ring must store patterns.
 6. Tag v0.3.0 once the listen lists above are signed off (`plugin-hardening`
    and the 2026-10-12 work are already on `main`): bump `plugin/Cargo.toml`
    from `0.3.0-dev` and tag (CI refuses a tag that disagrees with it).

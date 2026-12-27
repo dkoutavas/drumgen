@@ -36,10 +36,11 @@ STEPS=(
   "07-song-comes-back|84,146 h:300,19|1.5"
   "08-kept-pad-queued|58,214 308,74 58,214 h:300,19|0.1"
   "09-kept-pad-playing|h:58,214|4"
-  "10-previous-leaves-the-pad|404,74 h:300,19|1.5"
-  "11-style-panel|590,19 h:300,19|1.5"
-  "12-style-picked|590,300 h:590,300|1.5"
-  "13-style-panel-done|690,62 h:300,19|1.5"
+  "10-pad-edited|308,74 308,74 h:300,19|1.5"
+  "11-pad-style-panel|580,19 h:300,19|1"
+  "12-pad-style-picked|590,300 690,62 h:300,19|1.5"
+  "13-pad-edits-undone|652,74 h:300,19|1.5"
+  "14-pad-clicked-again-leaves-it|58,214 h:300,19|1.5"
 )
 
 for tool in Xvfb xdotool ffmpeg cargo git; do

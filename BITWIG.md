@@ -124,16 +124,23 @@ stored, a pad regenerates at whatever the transport says.
 
 - **Keep:** click an empty pad (the next free one shows `+`). It keeps what is
   playing: the pad that is playing if one is, otherwise the knobs. So you can
-  also copy a pad to another slot while jamming. To replace a pad, clear it
-  first.
+  also copy a pad to another slot while jamming, or before you change it.
 - **Play:** click a pad, or send the track MIDI note 36 to 51 (C1 to D#2 in
   Bitwig's note names, where middle C is C3). The switch lands on the next
   barline of what is playing: the pad blinks while it waits, and the big
   line reads `▶ PAD n NEXT BAR`. A pad that is still generating waits, the press
   is not lost.
 - **Clear:** right-click a pad.
-- **Leaving the bank:** touching a knob or a button above the pads hands playback back to the
-  params. A tempo change or a time-signature flip from the host does not: the
+- **Change:** while a pad plays, the controls above the pads show that pad and
+  change it, and you hear the change in place. HUMANIZE and SWING are heard when
+  you let go of the knob. Your own settings from before the pads stay as they
+  were. UNDO EDITS brings back the sound you kept. It works until you close the
+  project.
+- **Leaving the bank:** click the playing pad again. Playback goes back to your
+  own settings. If another pad is queued, the click only drops that one. A MIDI
+  hit on the playing pad does nothing, so a double hit cannot end a jam. Moving
+  a drumgen parameter in Bitwig itself (device panel, automation) also leaves
+  the bank. A tempo change or a time-signature flip from the host does not: the
   playing pad stays. Pads re-bake to the new tempo, and pads set to METER Auto
   also re-bake to the new meter (a pad with a forced meter keeps it).
 - **Saving:** pads are stored with the project and regenerate from their

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use crate::engine::midi_math::PPQ;
 use crate::export;
 use crate::jam;
-use crate::params::{self, DrumgenParams, Part};
+use crate::params::{self, DrumgenParams, Part, SlotGen};
 use crate::pattern::Pattern;
 
 // ── Sweetie-16 derived palette ──
@@ -98,33 +98,102 @@ fn install_theme(ctx: &egui::Context) {
     ctx.options_mut(|o| o.tessellation_options.feathering = false);
 }
 
-/// Nudge an IntParam by `delta`, wrapping in `[0, count)`.
-fn step_int(setter: &ParamSetter, p: &IntParam, cur: i32, delta: i32, count: i32) {
-    let next = (cur + delta).rem_euclid(count.max(1));
-    setter.begin_set_parameter(p);
-    setter.set_parameter(p, next);
-    setter.end_set_parameter(p);
+/// `value` moved by `delta`, wrapped into `[0, count)`.
+fn step(value: i32, delta: i32, count: i32) -> i32 {
+    (value + delta).rem_euclid(count.max(1))
 }
 
-/// Write an IntParam as one host gesture, only if it changes.
-fn set_int(setter: &ParamSetter, p: &IntParam, value: i32) {
-    if p.value() != value {
+/// Put a loop-or-song choice into the three numbers behind it.
+fn set_part(s: &mut SlotGen, part: Part) {
+    match part {
+        Part::Loop => s.song = 0,
+        Part::Written(song) => s.song = song,
+        Part::Generated(_, seed) => s.form_seed = seed,
+    }
+    s.form = if let Part::Generated(form, _) = part { form } else { 0 };
+}
+
+/// One host gesture per drag: begin on press, end on release. Begin/set/end in
+/// every frame made each frame its own undo/automation entry.
+fn drag_gesture(setter: &ParamSetter, p: &impl Param, resp: &egui::Response) {
+    if resp.drag_started() {
         setter.begin_set_parameter(p);
-        setter.set_parameter(p, value);
+    }
+    if resp.drag_stopped() {
         setter.end_set_parameter(p);
     }
 }
 
-/// Write a loop-or-song choice into the three host params behind it. SONG goes
-/// first and FORM last: FORM overrides SONG, so if the audio thread looks
-/// between two writes, it still finds the old choice or the new one.
-fn set_part(setter: &ParamSetter, params: &DrumgenParams, part: Part) {
-    match part {
-        Part::Loop => set_int(setter, &params.song, 0),
-        Part::Written(song) => set_int(setter, &params.song, song),
-        Part::Generated(_, seed) => set_int(setter, &params.form_seed, seed),
+/// Write what the user changed into the host params. `held` = a mouse button is
+/// down, so the change comes from a drag and `drag_gesture` frames it. A click
+/// arrives on release and is a gesture of its own.
+fn write_params(setter: &ParamSetter, params: &DrumgenParams, now: SlotGen, edit: SlotGen, held: bool) {
+    // SONG goes first and FORM last: FORM overrides SONG, so if the audio
+    // thread looks between two writes, it finds the old choice or the new one.
+    for (p, was, to) in [
+        (&params.style, now.style, edit.style),
+        (&params.bars, now.bars, edit.bars),
+        (&params.seed, now.seed, edit.seed),
+        (&params.meter, now.meter, edit.meter),
+        (&params.fill, now.fill, edit.fill),
+        (&params.song, now.song, edit.song),
+        (&params.form_seed, now.form_seed, edit.form_seed),
+        (&params.form, now.form, edit.form),
+    ] {
+        if was == to {
+            continue;
+        }
+        if held {
+            setter.set_parameter(p, to);
+        } else {
+            setter.begin_set_parameter(p);
+            setter.set_parameter(p, to);
+            setter.end_set_parameter(p);
+        }
     }
-    set_int(setter, &params.form, if let Part::Generated(form, _) = part { form } else { 0 });
+    for (p, was, to) in [
+        (&params.humanize, now.humanize, edit.humanize),
+        (&params.swing, now.swing, edit.swing),
+    ] {
+        if was != to {
+            setter.set_parameter(p, to);
+        }
+    }
+}
+
+/// What the editor did to the pads. A playing pad is edited in place, so this
+/// is how you get the kept sound back.
+#[derive(Default)]
+struct PadEdits {
+    /// Per pad: the sound before the first edit, and the sound after the last.
+    edits: [Option<(SlotGen, SlotGen)>; params::BANK_SLOTS],
+    /// Bit i = pad i changed and is not regenerated yet.
+    unheard: u16,
+}
+
+impl PadEdits {
+    /// The sound UNDO EDITS goes back to, None when there is nothing to undo.
+    /// A pad that was cleared, kept again or restored since does not hold what
+    /// the last edit left, so its old sound is forgotten.
+    fn kept(&self, pad: usize, now: SlotGen) -> Option<SlotGen> {
+        self.edits[pad].filter(|&(kept, left)| left == now && kept != now).map(|(kept, _)| kept)
+    }
+
+    /// Write an edit into the pad, and have it regenerated. HUMANIZE and SWING
+    /// wait for the mouse button: a drag is 60 edits a second, and the ear needs
+    /// only the last one.
+    fn write(&mut self, bank: &params::BankShared, pad: usize, now: SlotGen, edit: SlotGen, held: bool) {
+        if edit != now {
+            self.edits[pad] = Some((self.kept(pad, now).unwrap_or(now), edit));
+            bank.lock().slots[pad] = Some(params::SlotSnapshot::of(edit, &bank.styles));
+            self.unheard |= 1 << pad;
+        }
+        let only_feel = SlotGen { humanize: now.humanize, swing: now.swing, ..edit } == now;
+        if self.unheard != 0 && !(held && only_feel) {
+            bank.bump(self.unheard);
+            self.unheard = 0;
+        }
+    }
 }
 
 /// One button of a "pick one" group; the picked one is lit.
@@ -139,21 +208,15 @@ fn choice(ui: &mut egui::Ui, label: &str, picked: bool, hint: &str) -> bool {
 
 /// How long the part is and what shape it takes: a loop with its bars and
 /// fills, or a song from one of the layouts. `plays` is the length of the
-/// knobs' pattern, None while a pad plays something else.
-fn part_row(
-    ui: &mut egui::Ui,
-    setter: &ParamSetter,
-    params: &DrumgenParams,
-    part: Part,
-    last_song: &mut Option<Part>,
-    plays: Option<usize>,
-) {
+/// pattern that these controls made, None while something else plays.
+fn part_row(ui: &mut egui::Ui, s: &mut SlotGen, last_song: &mut Option<Part>, plays: Option<usize>) {
+    let part = Part::of(s.song, s.form, s.form_seed);
     let looping = part == Part::Loop;
     if !looping {
         *last_song = Some(part);
     }
     let mut pick = None;
-    let every = params::fill_of(params.fill.value());
+    let every = params::fill_of(s.fill);
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -169,23 +232,23 @@ fn part_row(
         ui.add_space(8.0);
 
         if looping {
-            let bars = params.bars.value();
+            let bars = s.bars;
             let hint = format!("loop length: {bars} bars (1 to 16)");
             ui.label(egui::RichText::new("BARS").color(DIM)).on_hover_text(tip(&hint));
             if ui.button("◀").clicked() {
-                set_int(setter, &params.bars, (bars - 1).max(1));
+                s.bars = (bars - 1).max(1);
             }
             ui.add_sized([24.0, 24.0], egui::Label::new(bars.to_string())).on_hover_text(tip(&hint));
             if ui.button("▶").clicked() {
-                set_int(setter, &params.bars, (bars + 1).min(16));
+                s.bars = (bars + 1).min(16);
             }
             ui.add_space(8.0);
             let hint = "a fill is a short drum break that closes a phrase";
             ui.label(egui::RichText::new("FILL").color(DIM)).on_hover_text(tip(hint));
             for i in 0..params::FILLS.len() as i32 {
                 let label = params::fill_label(i).to_uppercase();
-                if choice(ui, &label, params.fill.value() == i, hint) {
-                    set_int(setter, &params.fill, i);
+                if choice(ui, &label, s.fill == i, hint) {
+                    s.fill = i;
                 }
             }
         } else {
@@ -205,7 +268,7 @@ fn part_row(
         ui.set_min_height(24.0);
         let length = plays.map(|n| format!(" · {n} bars")).unwrap_or_default();
         if looping {
-            let bars = params.bars.value() as usize;
+            let bars = s.bars as usize;
             let nth = if every == 2 { "2nd".to_string() } else { format!("{every}th") };
             let line = match (every, plays) {
                 (0, _) => format!("repeats {bars} bars · no fill"),
@@ -245,13 +308,13 @@ fn part_row(
             match part {
                 Part::Generated(..) => "the same layout and number give the same song every \
                     time, in the CLI too (--form, --form-seed)".to_string(),
-                _ => params::song_str(params.song.value()).to_string(),
+                _ => params::song_str(s.song).to_string(),
             },
         ));
     });
 
     if let Some(part) = pick {
-        set_part(setter, params, part);
+        set_part(s, part);
     }
 }
 
@@ -325,9 +388,9 @@ fn stepper(ui: &mut egui::Ui, label: &str, value: &str, value_width: f32, hint: 
     delta
 }
 
-/// A vertical pixel "knob": drag to change a 0..1 FloatParam. Draws a stack of
+/// A vertical pixel "knob": drag to change a 0..1 value. Draws a stack of
 /// square cells that light up to the current value.
-fn pixel_knob(ui: &mut egui::Ui, setter: &ParamSetter, label: &str, p: &FloatParam, hint: &str) {
+fn pixel_knob(ui: &mut egui::Ui, label: &str, value: &mut f32, hint: &str) -> egui::Response {
     ui.vertical(|ui| {
         ui.label(egui::RichText::new(label).color(DIM)).on_hover_text(tip(hint));
         let (rect, resp) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::drag());
@@ -335,9 +398,8 @@ fn pixel_knob(ui: &mut egui::Ui, setter: &ParamSetter, label: &str, p: &FloatPar
         painter.rect_filled(rect, 0.0, PANEL);
         painter.rect_stroke(rect, 0.0, egui::Stroke::new(2.0f32, TEXT), egui::StrokeKind::Inside);
 
-        let value = p.value().clamp(0.0, 1.0);
         let cells = 5;
-        let lit = (value * cells as f32).round() as i32;
+        let lit = (*value * cells as f32).round() as i32;
         let inner = rect.shrink(4.0);
         let ch = inner.height() / cells as f32;
         for i in 0..cells {
@@ -351,34 +413,20 @@ fn pixel_knob(ui: &mut egui::Ui, setter: &ParamSetter, label: &str, p: &FloatPar
             painter.rect_filled(cell, 0.0, if on { ACCENT_A } else { BG });
         }
 
-        // One host gesture per drag: begin on press, set while it moves, end on
-        // release. Emitting begin/set/end every frame made each frame its own
-        // undo/automation entry, and the old `drag_started` branch after
-        // `dragged` was unreachable (egui reports both on the first frame).
-        if resp.drag_started() {
-            setter.begin_set_parameter(p);
-        }
         if resp.dragged() {
-            let dv = -resp.drag_delta().y / 100.0;
-            if dv != 0.0 {
-                setter.set_parameter(p, (value + dv).clamp(0.0, 1.0));
-            }
+            *value = (*value - resp.drag_delta().y / 100.0).clamp(0.0, 1.0);
         }
-        if resp.drag_stopped() {
-            setter.end_set_parameter(p);
-        }
-        resp.on_hover_text(tip(hint));
-
-        ui.label(egui::RichText::new(format!("{:>3.0}%", value * 100.0)).color(TEXT));
-    });
+        ui.label(egui::RichText::new(format!("{:>3.0}%", *value * 100.0)).color(TEXT));
+        resp.on_hover_text(tip(hint))
+    })
+    .inner
 }
 
-/// Draggable seed readout: horizontal/vertical drag scrubs the SEED param.
+/// Draggable seed readout: horizontal/vertical drag scrubs it.
 /// `acc` carries sub-pixel drag remainder across frames (slow drags register).
-fn seed_drag(ui: &mut egui::Ui, setter: &ParamSetter, p: &IntParam, acc: &mut f32) {
+fn seed_drag(ui: &mut egui::Ui, seed: &mut i32, acc: &mut f32) -> egui::Response {
     let hint = format!(
-        "seed {:04} names this take: same seed and settings, same notes. Drag to scrub",
-        p.value()
+        "seed {seed:04} names this take: same seed and settings, same notes. Drag to scrub"
     );
     ui.vertical(|ui| {
         ui.label(egui::RichText::new("SEED").color(DIM)).on_hover_text(tip(&hint));
@@ -389,31 +437,21 @@ fn seed_drag(ui: &mut egui::Ui, setter: &ParamSetter, p: &IntParam, acc: &mut f3
         painter.text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            format!("{:04}", p.value()),
+            format!("{seed:04}"),
             egui::FontId::proportional(8.0),
             TEXT,
         );
-        // One gesture per scrub, same as the knobs: a drag across 200 seeds is
-        // one undo step, not 200.
-        if resp.drag_started() {
-            setter.begin_set_parameter(p);
-        }
         if resp.dragged() {
             *acc += resp.drag_delta().x - resp.drag_delta().y;
             let steps = *acc as i32;
-            if steps != 0 {
-                *acc -= steps as f32;
-                let next = (p.value() + steps).rem_euclid(10000);
-                setter.set_parameter(p, next);
-            }
+            *acc -= steps as f32;
+            *seed = step(*seed, steps, 10000);
         } else {
             *acc = 0.0;
         }
-        if resp.drag_stopped() {
-            setter.end_set_parameter(p);
-        }
-        resp.on_hover_text(tip(&hint));
-    });
+        resp.on_hover_text(tip(&hint))
+    })
+    .inner
 }
 
 // ── Step-grid pattern preview ──
@@ -674,37 +712,18 @@ fn bank_row(
         }
 
         if let Some(i) = keep_in {
-            let style_index = params.style.value();
-            let knobs = || params::SlotSnapshot {
-                style_name: bank
-                    .styles
-                    .get(style_index as usize)
-                    .cloned()
-                    .unwrap_or_default(),
-                style_index,
-                humanize: params.humanize.value(),
-                bars: params.bars.value(),
-                seed: params.seed.value(),
-                swing: params.swing.value(),
-                meter: params.meter.value(),
-                fill: params.fill.value(),
-                song: params.song.value(),
-                song_name: params::song_name_for(params.song.value()),
-                form: params.form.value(),
-                form_name: params::form_key(params.form.value()).to_string(),
-                form_seed: params.form_seed.value(),
-            };
+            let knobs = || params::SlotSnapshot::of(SlotGen::of(params), &bank.styles);
             // The pad that is playing if one is, else the knobs.
             let snapshot = {
                 let guard = bank.lock();
                 params::store_source(active, &guard.slots, knobs)
             };
             bank.lock().slots[i] = Some(snapshot);
-            bank.bump();
+            bank.bump(1 << i);
         }
         if let Some(i) = clear {
             bank.lock().slots[i] = None;
-            bank.bump();
+            bank.bump(1 << i);
         }
     });
 }
@@ -788,8 +807,8 @@ fn pad_hint(n: usize, state: PadState, queued: bool, holds: Option<&str>) -> Str
             n + 35
         ),
         PadState::Playing => format!(
-            "pad {n} is playing: {holds}. Click another pad to switch at the next bar. \
-             Touching a knob or a button above the pads leaves the bank"
+            "pad {n} is playing: {holds}. The controls above change this pad. Click it to go \
+             back to the settings you had before the pads · right-click: clear"
         ),
     }
 }
@@ -1142,7 +1161,7 @@ mod tests {
         let gen = pad_hint(3, PadState::Generating, false, holds);
         assert!(gen.contains("Still generating"), "{gen}");
         let playing = pad_hint(3, PadState::Playing, false, holds);
-        assert!(playing.contains("leaves the bank"), "{playing}");
+        assert!(playing.contains("change this pad") && playing.contains("go back"), "{playing}");
         assert!(pad_hint(3, PadState::Ready, true, holds).contains("next bar"));
         assert!(pad_hint(3, PadState::Empty, false, None).contains("keep what is playing"));
     }
@@ -1545,30 +1564,103 @@ mod tests {
         assert_eq!(through_bar(8 * PPQ + PPQ, &pat), 0.25, "and the next pass wraps");
     }
 
-    /// A host that takes every write and does nothing, for drawing a row that
-    /// needs a ParamSetter.
-    struct NoHost;
-    impl GuiContext for NoHost {
+    /// A host that only writes down what the editor asks of it.
+    #[derive(Default)]
+    struct Host(Mutex<Vec<(&'static str, ParamPtr)>>);
+    impl GuiContext for Host {
         fn plugin_api(&self) -> PluginApi {
             PluginApi::Standalone
         }
         fn request_resize(&self) -> bool {
             false
         }
-        unsafe fn raw_begin_set_parameter(&self, _: ParamPtr) {}
-        unsafe fn raw_set_parameter_normalized(&self, _: ParamPtr, _: f32) {}
-        unsafe fn raw_end_set_parameter(&self, _: ParamPtr) {}
+        unsafe fn raw_begin_set_parameter(&self, p: ParamPtr) {
+            self.0.lock().unwrap().push(("begin", p));
+        }
+        unsafe fn raw_set_parameter_normalized(&self, p: ParamPtr, _: f32) {
+            self.0.lock().unwrap().push(("set", p));
+        }
+        unsafe fn raw_end_set_parameter(&self, p: ParamPtr) {
+            self.0.lock().unwrap().push(("end", p));
+        }
         fn get_state(&self) -> nih_plug::wrapper::state::PluginState {
             unimplemented!("no test saves state")
         }
         fn set_state(&self, _: nih_plug::wrapper::state::PluginState) {}
     }
 
+    /// The host records every write, so a click must write only what it changed.
+    #[test]
+    fn a_click_writes_only_the_params_it_changed() {
+        let params = DrumgenParams::new(vec!["fugazi".into(), "zona".into()]);
+        let now = SlotGen::of(&params);
+        let wrote = |edit: SlotGen, held: bool| {
+            let host = Host::default();
+            write_params(&ParamSetter::new(&host), &params, now, edit, held);
+            host.0.into_inner().unwrap()
+        };
+        let seed = params.seed.as_ptr();
+        assert_eq!(wrote(now, false), []);
+        let new_beat = SlotGen { seed: 7919, ..now };
+        assert_eq!(wrote(new_beat, false), [("begin", seed), ("set", seed), ("end", seed)]);
+        // A drag frames itself, so each step is a bare set.
+        assert_eq!(wrote(new_beat, true), [("set", seed)]);
+        // FORM overrides SONG, so it must arrive last.
+        let mut song = now;
+        set_part(&mut song, Part::Generated(5, 7919));
+        let order: Vec<ParamPtr> =
+            wrote(song, false).into_iter().filter(|w| w.0 == "set").map(|w| w.1).collect();
+        assert_eq!(order, [params.form_seed.as_ptr(), params.form.as_ptr()]);
+    }
+
+    /// The controls edit a playing pad in place. Only that pad changes and
+    /// regenerates, and UNDO EDITS brings back the sound that was kept.
+    #[test]
+    fn a_pad_edit_stays_in_its_pad_and_can_be_undone() {
+        let params = DrumgenParams::new(vec!["fugazi".into(), "zona".into()]);
+        let bank = &params.bank;
+        let kept = SlotGen { seed: 42, ..SlotGen::of(&params) };
+        for i in [0, 1] {
+            bank.lock().slots[i] = Some(params::SlotSnapshot::of(kept, &bank.styles));
+        }
+        let sound = |i: usize| bank.lock().slot(i).unwrap().gen_part();
+        let rebuilt = || bank.changed.swap(0, Ordering::Relaxed);
+        let mut edits = PadEdits::default();
+        assert_eq!(edits.kept(1, kept), None, "nothing to undo yet");
+
+        let style = SlotGen { style: 1, ..kept };
+        edits.write(bank, 1, kept, style, false);
+        let seed = SlotGen { seed: 43, ..style };
+        edits.write(bank, 1, style, seed, false);
+        assert_eq!((sound(0), sound(1)), (kept, seed));
+        assert_eq!(bank.lock().slot(1).unwrap().style_name, "zona");
+        assert_eq!(rebuilt(), 1 << 1, "the other pads are left alone");
+        assert_eq!(params.seed.value(), SlotGen::of(&params).seed);
+        assert_ne!(params.seed.value(), 43, "the host params are not touched");
+
+        // A knob drag is stored at once and heard when you let go.
+        let loose = SlotGen { humanize: 0.9, ..seed };
+        edits.write(bank, 1, seed, loose, true);
+        assert_eq!((sound(1), rebuilt()), (loose, 0));
+        edits.write(bank, 1, loose, loose, false);
+        assert_eq!(rebuilt(), 1 << 1);
+
+        // Back over all three edits, and then there is nothing left to undo.
+        let back = edits.kept(1, loose).expect("undo is offered");
+        assert_eq!(back, kept);
+        edits.write(bank, 1, loose, back, false);
+        assert_eq!((sound(1), edits.kept(1, back)), (kept, None));
+
+        // Another sound kept in the same pad: the old one is not offered.
+        edits.write(bank, 1, kept, seed, false);
+        assert_eq!(edits.kept(1, SlotGen { seed: 5, ..kept }), None);
+    }
+
     /// The Loop / Song row fits the default window in every state, and keeps
     /// one height, so that the grids below it never jump.
     #[test]
     fn the_part_row_fits_and_never_changes_height() {
-        let params = DrumgenParams::new(vec!["posthardcore".into()]);
+        let sound = SlotGen::of(&DrumgenParams::new(vec!["posthardcore".into()]));
         let mut parts = vec![Part::Loop];
         parts.extend(params::layouts().map(Part::first));
         parts.push(Part::Generated(params::form_index("quiet_loud"), 9999));
@@ -1581,8 +1673,9 @@ mod tests {
                     install_theme(ctx);
                     egui::CentralPanel::default().show(ctx, |ui| {
                         let row = ui.scope(|ui| {
-                            let setter = ParamSetter::new(&NoHost);
-                            part_row(ui, &setter, &params, part, &mut None, Some(120));
+                            let mut s = sound;
+                            set_part(&mut s, part);
+                            part_row(ui, &mut s, &mut None, Some(120));
                         });
                         size = row.response.rect.size();
                     });
@@ -1695,6 +1788,9 @@ struct UiState {
     last_song: Option<Part>,
     /// The style panel is open, in place of everything below the header.
     choosing_style: bool,
+    /// The pad that the controls show and change, None = the host params.
+    pad: Option<usize>,
+    pad_edits: PadEdits,
 }
 
 pub fn create(
@@ -1730,7 +1826,26 @@ pub fn create(
                     // What is playing now, for the hover texts below.
                     let loop_bars = pattern.bar_starts.len().saturating_sub(1).max(1);
                     let bank_active = params.bank.active.load(Ordering::Relaxed);
-                    let style = params.bank.styles.get(params.style.value() as usize).map_or("", |s| s.as_str());
+
+                    // The controls belong to what you hear: the pad that plays,
+                    // else the host params. A mouse press keeps the pad it
+                    // started on, so a switch in mid-drag cannot redirect it.
+                    let (held, released) =
+                        ui.input(|i| (i.pointer.any_down(), i.pointer.any_released()));
+                    if !held && !released {
+                        ui_state.pad = usize::try_from(bank_active).ok();
+                    }
+                    let on_pad = ui_state
+                        .pad
+                        .and_then(|i| params.bank.lock().slot(i).map(|s| (i, s.gen_part())));
+                    let pad = on_pad.map(|(i, _)| i);
+                    let now = on_pad.map_or_else(|| SlotGen::of(&params), |(_, sound)| sound);
+                    let mut edit = now;
+                    let mut commit = |edits: &mut PadEdits, edit: SlotGen| match pad {
+                        Some(i) => edits.write(&params.bank, i, now, edit, held),
+                        None => write_params(setter, &params, now, edit, held),
+                    };
+                    let style = params.bank.styles.get(now.style as usize).map_or("", |s| s.as_str());
 
                     // Header: logo, save result, style button.
                     ui.horizontal(|ui| {
@@ -1745,32 +1860,24 @@ pub fn create(
                             .on_hover_text(tip(ui_state.save_msg.as_str()));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            // While a pad plays, the STYLE param is not what is
-                            // sounding, so say what is.
-                            let (label, hint) = if bank_active >= 0 {
-                                let song = if pattern.song_name.is_empty() {
-                                    String::new()
-                                } else {
-                                    format!(" · {}", pattern.song_name)
-                                };
-                                let pad = bank_active + 1;
-                                let style = params::style_label(&pattern.style_name);
-                                (
-                                    format!("PAD {pad} · {style}{song}"),
+                            let name = params::style_label(style);
+                            let about = params::style_about(style);
+                            let (label, hint) = match pad.map(|i| i + 1) {
+                                Some(n) => (
+                                    format!("PAD {n} · {name} ▼"),
                                     format!(
-                                        "pad {pad} is playing {style}{song}, so the knobs are not \
-                                         what you hear. Touch a knob or a button above the pads to \
-                                         leave the bank"
+                                        "{about}. Click to choose another style for pad {n}. It is \
+                                         playing, so all the controls change it. A click on its pad \
+                                         goes back to the settings you had before"
                                     ),
-                                )
-                            } else {
-                                (
-                                    format!("{} ▼", params::style_label(style)),
-                                    format!("{}. Click to choose another style", params::style_about(style)),
-                                )
+                                ),
+                                None => (
+                                    format!("{name} ▼"),
+                                    format!("{about}. Click to choose another style"),
+                                ),
                             };
                             let open = ui_state.choosing_style;
-                            let text = egui::RichText::new(label).color(match (open, bank_active >= 0) {
+                            let text = egui::RichText::new(label).color(match (open, pad.is_some()) {
                                 (true, _) => BG,
                                 (_, true) => ACCENT_A,
                                 _ => TEXT,
@@ -1778,7 +1885,7 @@ pub fn create(
                             let button = egui::Button::new(text)
                                 .fill(if open { ACCENT_B } else { PANEL })
                                 .truncate();
-                            if ui.add_sized([244.0, 24.0], button).on_hover_text(tip(hint)).clicked() {
+                            if ui.add_sized([264.0, 24.0], button).on_hover_text(tip(hint)).clicked() {
                                 ui_state.choosing_style = !open;
                             }
                         });
@@ -1788,47 +1895,49 @@ pub fn create(
                     if ui_state.choosing_style {
                         if let Some(pool) = style_panel(ui, style, &mut ui_state.choosing_style) {
                             if let Some(i) = params.bank.styles.iter().position(|s| s == pool) {
-                                set_int(setter, &params.style, i as i32);
+                                edit.style = i as i32;
                             }
                         }
+                        commit(&mut ui_state.pad_edits, edit);
                         return;
                     }
 
                     // The knobs, and the buttons for a new beat.
-                    let part = Part::of(
-                        params.song.value(), params.form.value(), params.form_seed.value(),
-                    );
+                    let part = Part::of(now.song, now.form, now.form_seed);
                     ui.horizontal_top(|ui| {
-                        let hz = params.humanize.value() * 100.0;
-                        pixel_knob(ui, setter, "HUMANIZE", &params.humanize, &format!(
-                            "humanize {hz:.0}%: velocity and timing feel, flams, ghost notes. \
-                             0% is a machine. Drag up/down"
-                        ));
-                        let sw = params.swing.value() * 100.0;
-                        pixel_knob(ui, setter, "SWING", &params.swing, &format!(
-                            "swing {sw:.0}%: 0% is straight, 50% full triplet, beyond leans \
-                             dotted. Drag up/down"
-                        ));
+                        let hint = format!(
+                            "humanize {:.0}%: velocity and timing feel, flams, ghost notes. \
+                             0% is a machine. Drag up/down",
+                            now.humanize * 100.0
+                        );
+                        let humanize = pixel_knob(ui, "HUMANIZE", &mut edit.humanize, &hint);
+                        let hint = format!(
+                            "swing {:.0}%: 0% is straight, 50% full triplet, beyond leans \
+                             dotted. Drag up/down",
+                            now.swing * 100.0
+                        );
+                        let swing = pixel_knob(ui, "SWING", &mut edit.swing, &hint);
                         ui.add_space(4.0);
 
                         // On Auto, a generated song may turn meters; a forced
                         // METER holds all of it.
                         let generated = matches!(part, Part::Generated(..));
-                        let meter_hint = if params.meter.value() == 0 {
+                        let meter = params::meter_label(now.meter);
+                        let meter_hint = if now.meter == 0 {
                             format!("Auto: follows the host's time signature{}. ◀ ▶ forces a meter",
                                 if generated { ", and a generated song may turn sections into the \
                                     style's other meters" } else { "" })
                         } else {
-                            format!("forced {}: plays it whatever the host says{}. ◀ ▶ back to Auto",
-                                params.meter, if generated { ", and holds the whole song" } else { "" })
+                            format!("forced {meter}: plays it whatever the host says{}. ◀ ▶ back to Auto",
+                                if generated { ", and holds the whole song" } else { "" })
                         };
-                        let dm = stepper(ui, "METER", &params.meter.to_string(), 40.0, &meter_hint);
+                        let dm = stepper(ui, "METER", &meter, 40.0, &meter_hint);
                         if dm != 0 {
-                            step_int(setter, &params.meter, params.meter.value(), dm, params::METERS.len() as i32);
+                            edit.meter = step(now.meter, dm, params::METERS.len() as i32);
                         }
                         ui.add_space(16.0);
 
-                        let seed = params.seed.value();
+                        let seed = now.seed;
                         let new_beat = ui
                             .add_sized(
                                 [96.0, 40.0],
@@ -1838,16 +1947,21 @@ pub fn create(
                                 "roll new notes (seed {seed:04} now). The style and the song stay"
                             )));
                         if new_beat.clicked() {
-                            set_int(setter, &params.seed, params::dice_roll(seed));
+                            edit.seed = params::dice_roll(seed);
                         }
                         let previous = ui.add_sized([80.0, 40.0], egui::Button::new("PREVIOUS"));
                         if previous
                             .on_hover_text(tip("back to the beat before this one. Every click goes one further back"))
                             .clicked()
                         {
-                            set_int(setter, &params.seed, params::dice_unroll(seed));
+                            edit.seed = params::dice_unroll(seed);
                         }
-                        seed_drag(ui, setter, &params.seed, &mut ui_state.seed_acc);
+                        let scrub = seed_drag(ui, &mut edit.seed, &mut ui_state.seed_acc);
+                        if pad.is_none() {
+                            drag_gesture(setter, &params.humanize, &humanize);
+                            drag_gesture(setter, &params.swing, &swing);
+                            drag_gesture(setter, &params.seed, &scrub);
+                        }
                         let save = ui.add_sized([88.0, 40.0], egui::Button::new("SAVE .MID")).on_hover_text(tip(format!(
                             "write these {loop_bars} bars to ~/drumgen_output, named after the style, \
                              seed and song. An on_save hook also renders a score (NOTATION.md)"
@@ -1865,12 +1979,20 @@ pub fn create(
                                 Err(e) => format!("SAVE FAILED: {e}"),
                             };
                         }
+                        if let Some((n, kept)) =
+                            pad.and_then(|i| Some((i + 1, ui_state.pad_edits.kept(i, now)?)))
+                        {
+                            let undo = ui.add_sized([64.0, 40.0], egui::Button::new("UNDO\nEDITS"));
+                            let hint = format!("pad {n} goes back to the sound you kept, before all your changes");
+                            if undo.on_hover_text(tip(hint)).clicked() {
+                                edit = kept;
+                            }
+                        }
                     });
 
-                    // A pad that plays is not what the knobs describe, so its
-                    // length must not be shown as theirs.
-                    let plays = (bank_active < 0).then_some(loop_bars);
-                    part_row(ui, setter, &params, part, &mut ui_state.last_song, plays);
+                    let plays = (pad == usize::try_from(bank_active).ok()).then_some(loop_bars);
+                    part_row(ui, &mut edit, &mut ui_state.last_song, plays);
+                    commit(&mut ui_state.pad_edits, edit);
 
                     ui.add_space(4.0);
 
@@ -1878,15 +2000,10 @@ pub fn create(
                     let blink_on = (ui.input(|i| i.time) * 4.0) as i64 % 2 == 0;
                     bank_row(ui, &params, blink_on, &mut ui_state.save_msg);
 
-                    // What plays now and what comes next. A playing pad has its
-                    // own fills, not the FILL knob's.
+                    // What plays now and what comes next.
                     let total_bars = loop_bars;
                     let ph_bar = ph_bar_of(ph_tick, &pattern);
-                    let fill = usize::try_from(bank_active)
-                        .ok()
-                        .and_then(|i| params.bank.lock().slot(i).map(|s| s.fill))
-                        .unwrap_or(params.fill.value());
-                    let fill_every = params::fill_of(fill);
+                    let fill_every = params::fill_of(now.fill);
                     let blocks = blocks(&pattern, fill_every);
                     let through = (ph_bar >= 0).then(|| through_bar(ph_tick, &pattern));
                     if ph_bar >= 0 {

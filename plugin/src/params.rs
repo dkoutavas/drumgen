@@ -61,6 +61,25 @@ pub struct SlotSnapshot {
 }
 
 impl SlotSnapshot {
+    /// Name what `sound` holds, so that it survives a changed library.
+    pub fn of(sound: SlotGen, styles: &[String]) -> Self {
+        Self {
+            style_name: styles.get(sound.style as usize).cloned().unwrap_or_default(),
+            style_index: sound.style,
+            humanize: sound.humanize,
+            bars: sound.bars,
+            seed: sound.seed,
+            swing: sound.swing,
+            meter: sound.meter,
+            fill: sound.fill,
+            song: sound.song,
+            song_name: song_name_for(sound.song),
+            form: sound.form,
+            form_name: form_key(sound.form).to_string(),
+            form_seed: sound.form_seed,
+        }
+    }
+
     /// The Copy projection the audio thread reads (no String, no allocation).
     pub fn gen_part(&self) -> SlotGen {
         SlotGen {
@@ -79,7 +98,8 @@ impl SlotSnapshot {
 }
 
 /// Copy-only slice of a slot, safe to memcpy off the bank mutex on the audio
-/// thread while the lock is held for a few nanoseconds.
+/// thread while the lock is held for a few nanoseconds. Also what the editor's
+/// controls show and change, whether it comes from the params or from a pad.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SlotGen {
     pub style: i32,
@@ -95,6 +115,22 @@ pub struct SlotGen {
 }
 
 impl SlotGen {
+    /// What the host params say.
+    pub fn of(params: &DrumgenParams) -> Self {
+        Self {
+            style: params.style.value(),
+            humanize: params.humanize.value(),
+            bars: params.bars.value(),
+            seed: params.seed.value(),
+            swing: params.swing.value(),
+            meter: params.meter.value(),
+            fill: params.fill.value(),
+            song: params.song.value(),
+            form: params.form.value(),
+            form_seed: params.form_seed.value(),
+        }
+    }
+
     /// Build a generation request for this slot. Mirrors
     /// `ParamSnapshot::to_request` in lib.rs.
     ///
@@ -284,12 +320,13 @@ impl JamRing {
 ///     immediately. A failed try_lock just delays a background pre-generation
 ///     by one buffer.
 ///   - the atomics are the realtime channel: `trigger` GUI→audio,
-///     `active`/`queued` audio→GUI, `epoch` bumped whenever `state` changes.
+///     `active`/`queued` audio→GUI, `changed` says which slots of `state` moved.
 pub struct BankShared {
     pub state: Mutex<BankState>,
-    /// Bumped on every store/clear/state-restore; the audio thread watches it
-    /// to know a slot needs regenerating.
-    pub epoch: AtomicU32,
+    /// GUI → audio: bit i = slot i was stored, edited, cleared or restored and
+    /// needs regenerating. The audio thread takes it with `swap(0)`. One bit per
+    /// slot, so an edit to the playing pad does not wait behind the other 15.
+    pub changed: AtomicU32,
     /// GUI → audio slot trigger, as slot+1 (0 = nothing pending). The audio
     /// thread takes it with `swap(0)`.
     pub trigger: AtomicI32,
@@ -323,7 +360,7 @@ impl BankShared {
     pub fn new(styles: Vec<String>) -> Self {
         Self {
             state: Mutex::new(BankState::empty()),
-            epoch: AtomicU32::new(0),
+            changed: AtomicU32::new(0),
             trigger: AtomicI32::new(0),
             active: AtomicI32::new(-1),
             queued: AtomicI32::new(-1),
@@ -341,23 +378,23 @@ impl BankShared {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Mark the bank changed so the audio thread re-generates, and republish
-    /// which pads hold a snapshot. Call after every store, clear or restore.
-    pub fn bump(&self) {
+    /// Mark slots changed so the audio thread re-generates them, and republish
+    /// which pads hold a snapshot. Call after every store, edit, clear or restore.
+    pub fn bump(&self, slots: u16) {
         let mask = self.lock().filled_mask() as u32;
         self.stored.store(mask, Ordering::Relaxed);
-        self.epoch.fetch_add(1, Ordering::Relaxed);
+        self.changed.fetch_or(slots as u32, Ordering::Relaxed);
     }
 }
 
 /// Persist the bank with the plugin state. Restoring runs `sanitize_bank` (the
-/// library may have moved under the project) and bumps the epoch so the audio
-/// thread regenerates every restored slot.
+/// library may have moved under the project) and marks every slot changed, so
+/// that the audio thread regenerates them.
 impl PersistentField<'_, BankState> for Arc<BankShared> {
     fn set(&self, new_value: BankState) {
         let sane = sanitize_bank(new_value, &self.styles);
         *self.lock() = sane;
-        self.bump();
+        self.bump(u16::MAX);
     }
 
     fn map<F, R>(&self, f: F) -> R
@@ -484,8 +521,8 @@ pub fn normalize_host_meter(n: i32, d: i32) -> (i32, i32) {
 /// What a click on an empty pad keeps: the pad that is PLAYING if one is, otherwise
 /// the knobs. In bank mode the bank is an overlay and the knobs are not what
 /// the user hears, so storing them would capture a sound that is not playing
-/// (and the pad's own header says "PAD n"). A knob tweak exits bank mode, which
-/// is how the user says "the knobs are the sound now".
+/// (and the header says "PAD n"). So this is also how a playing pad is copied
+/// before you change it.
 pub fn store_source(
     active: i32,
     slots: &[Option<SlotSnapshot>],
@@ -1140,16 +1177,18 @@ mod tests {
         assert_eq!(bank.stored.load(Ordering::Relaxed), 0);
 
         bank.lock().slots[0] = Some(snap("kidcrash", 1));
-        bank.bump();
+        bank.bump(1);
         assert_eq!(bank.stored.load(Ordering::Relaxed), 1, "pad 1 is triggerable");
 
         bank.lock().slots[3] = Some(snap("zona", 3));
-        bank.bump();
+        bank.bump(1 << 3);
         assert_eq!(bank.stored.load(Ordering::Relaxed), 0b1001);
 
         bank.lock().slots[0] = None;
-        bank.bump();
+        bank.bump(1);
         assert_eq!(bank.stored.load(Ordering::Relaxed), 0b1000, "a cleared pad stops firing");
+        // The two pads that moved, and no other, are regenerated.
+        assert_eq!(bank.changed.load(Ordering::Relaxed), 0b1001);
     }
 
     #[test]
@@ -1198,14 +1237,13 @@ mod tests {
     }
 
     #[test]
-    fn restoring_the_bank_sanitizes_and_bumps_the_epoch() {
-        // The epoch bump is what makes the audio thread regenerate restored
+    fn restoring_the_bank_sanitizes_and_marks_every_slot() {
+        // The mark is what makes the audio thread regenerate restored
         // slots — without it a reopened project has snapshots but no patterns.
         let shared = Arc::new(BankShared::new(styles()));
-        let before = shared.epoch.load(Ordering::Relaxed);
         PersistentField::set(&shared, bank_with(vec![(0, snap("zona", 0))]));
         assert_eq!(shared.lock().slot(0).expect("restored").style_index, 3);
-        assert_ne!(shared.epoch.load(Ordering::Relaxed), before);
+        assert_eq!(shared.changed.load(Ordering::Relaxed), u16::MAX as u32);
     }
 
     #[test]
@@ -1388,6 +1426,24 @@ mod tests {
 
     fn pad(name: &str) -> SlotSnapshot {
         SlotSnapshot { seed: 77, ..snap(name, 0) }
+    }
+
+    /// The editor edits a pad as numbers and writes it back by name. Nothing
+    /// may get lost on the way, or an edit would change more than you touched.
+    #[test]
+    fn a_pad_survives_the_round_trip_through_the_editor() {
+        let styles = styles();
+        let form = form_index("maze");
+        let sound = SlotGen {
+            style: 3, humanize: 0.7, bars: 6, seed: 4902, swing: 0.2,
+            meter: 2, fill: 1, song: 1, form, form_seed: 35,
+        };
+        let pad = SlotSnapshot::of(sound, &styles);
+        assert_eq!(pad.gen_part(), sound);
+        assert_eq!((pad.style_name.as_str(), pad.form_name.as_str()), (styles[3].as_str(), "maze"));
+        // A project reload resolves the names again and lands on the same sound.
+        let back = sanitize_bank(bank_with(vec![(0, pad.clone())]), &styles);
+        assert_eq!(back.slot(0), Some(&pad));
     }
 
     #[test]

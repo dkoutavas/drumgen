@@ -35,9 +35,12 @@ pub enum LogEvent {
     /// The queued pad took over at a bar boundary; `origin` is the absolute
     /// tick its bar 1 now sits on.
     Swap { slot: u8, origin: i64 },
+    /// The playing pad was clicked. That drops a queued pad if one waits, else
+    /// it ends bank mode.
+    Leave { slot: u8, unqueued: bool },
     /// Bank mode ended: a knob (humanize/swing) or a discrete param tweak.
     BankExit { knob: bool },
-    /// Slots marked for regeneration. cause: 0=store/clear/restore (epoch),
+    /// Slots marked for regeneration. cause: 0=store/edit/clear/restore,
     /// 1=tempo move, 2=host meter flip (Auto pads only), 3=plugin init,
     /// 4=a slot request got no answer (build panicked or delivery dropped).
     Dirty { mask: u16, cause: u8 },
@@ -103,6 +106,11 @@ impl LogSink {
             LogEvent::Swap { slot, origin } => {
                 format!("SWAP -> pad{} (bar 1 anchored at tick {origin})", slot + 1)
             }
+            LogEvent::Leave { slot, unqueued } => format!(
+                "CLICK on playing pad{} — {}",
+                slot + 1,
+                if unqueued { "queued pad dropped" } else { "BANK EXIT, params drive playback again" }
+            ),
             LogEvent::BankExit { knob } => format!(
                 "BANK EXIT ({} tweak — params drive playback again)",
                 if knob { "knob" } else { "discrete" }
