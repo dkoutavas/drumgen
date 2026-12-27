@@ -72,6 +72,8 @@ box. Public repo, free CI, no accounts, no telemetry, no services.
 
 Determinism as a feature. Same seed + same settings = the exact same
 notes, forever. A groove you loved is recoverable by writing down a number.
+(Broken once on purpose, 2026-12-27: songs with a loan or a blast changed.
+A change like that must spare loops where it can, and say so.)
 
 Taste is data. The cell library is a curated vocabulary rather than a dataset.
 The author's ear is the training signal, applied at authoring time.
@@ -128,7 +130,7 @@ Scale: 121 cells (32 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 520 Python + 188 Rust tests green.
+cells, 531 Python + 191 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -231,7 +233,7 @@ in the engine, so the engine stays a faithful port.
 ```bash
 # Python side
 source .venv/bin/activate
-python -m pytest test_drumgen.py -q          # 520 tests
+python -m pytest test_drumgen.py -q          # 531 tests
 python validate_midi.py                      # pipeline sanity
 python export_cells.py                       # after ANY cell_library.py edit
 
@@ -346,6 +348,10 @@ headless standalone build only):
 - Keep by clicking an empty pad: does a stray click in a jam bother you?
 - The timeline: can you read the countdown from where you stand with the
   guitar? Do you miss the four-bar strip or the `?` panel?
+- Blasts: are they loose or sloppy? The knobs are `BLAST_SNARE_LATE_MS` and
+  `BLAST_JITTER` in both humanizers. HUMANIZE scales both, and it no longer
+  pushes strokes into the 127 ceiling, so try it above 40%.
+- PEAK: does the word tell you enough?
 - FORM SEED is `.non_automatable()` as a trial. nih-plug's VST3 wrapper changes
   a param during audio only when the host sends the edit back, and nobody has
   seen yet whether Bitwig does that for a non-automatable one. The session log
@@ -448,7 +454,9 @@ and Song Mode asks for the second. Coverage of a section = "some cell in the
 pool carries one of that section's `SECTION_PREFERENCES` tags"; where none
 does, `get_cell_for_section` picks at random from the pool. That is why an
 `unwound` BLAST section played `slint_explosion`, correct engine behaviour
-(it is the most intense cell Unwound owns), wrong-looking label.
+(it is the most intense cell Unwound owns), wrong-looking label. Since
+2026-12-27 the screen says PEAK there: BLAST appears only over a cell that
+blasts (`docs/label-and-style-review.md`).
 
 Coin-flip pairs: 128/288 (44%) → 96/288 (33%) after the breakdown work →
 80/270 (30%) re-measured 2026-10-12 over the 30 plugin pools (aliases are
@@ -473,8 +481,8 @@ wins intro and outro and nothing else). Joining pools would close the intro
 and outro gaps for every pool listed, and also re-map which cell each seed
 picks in plugin loop mode for those styles.
 
-Blast is *partly correct by design* — a good share of its 11 are styles that
-shouldn't blast. Intro and outro are the honest next targets: sparse,
+Blast is settled: 12 styles blast in every meter (four of them through a loan,
+see `SECTION_LOANS`), and 18 do not and say PEAK. Intro and outro are the honest next targets: sparse,
 deconstructing material most pools genuinely lack.
 
 Two cheap fixes were measured and rejected — do not re-propose them:
@@ -484,7 +492,7 @@ mechanical density-based tag pass only reaches 117 while zeroing the two
 sections that were already healthiest. The gap is arc vocabulary; that means
 authoring cells.
 
-19 groove cells are functionally mute — no preference tag at all, so they
+17 groove cells are functionally mute — no preference tag at all, so they
 score 1 against a tagged sibling's 4 and can never win a section. For
 `faraquet` and `math` it is their entire pool, which is why those two pick at
 random everywhere. Ratcheted by a test; drive it down, never up.
@@ -501,7 +509,7 @@ Queued, gated on need:
   and atmospheric sections, so these gaps now show in every form, not just
   the nine shipped songs (a posthardcore Arc landed its atmospheric close on
   `slint_explosion`).
-- Tagging the 19 mute cells. Cheap, but measured as low-yield on its own;
+- Tagging the 17 mute cells. Cheap, but measured as low-yield on its own;
   worth doing alongside authoring rather than in place of it.
 - Corpus stage: two of its three blockers are closed (2026-10-12).
   `auto_tag_cell` now detects `quiet` and `build`/`crescendo` (thresholds pinned

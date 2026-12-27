@@ -58,7 +58,7 @@ python notation.py ~/drumgen_output/take.mid
 python drumgen.py --style zona --tempo 140 --bars 8 --musicxml   # generate + notate
 ./scripts/install-notation-hook.sh       # SAVE .MID in the plugin auto-notates
 
-# Run tests (520 Python)
+# Run tests (531 Python)
 python -m pytest test_drumgen.py -v
 
 # Validate the MIDI pipeline across many configurations (CI runs the quick mode)
@@ -91,7 +91,7 @@ cd plugin && ./build-linux.sh            # --check to build without installing
 #         openSUSE: sudo zypper in mingw64-cross-gcc)
 cd plugin && ./build-windows.sh          # --install DIR to also copy the bundle
 
-# Run Rust tests (188)
+# Run Rust tests (191)
 cd plugin && cargo test
 
 # CI (.github/workflows/build-plugin.yml) builds Linux + Windows (native MSVC) +
@@ -153,8 +153,8 @@ A second frontend exists as a Rust VST3/CLAP plugin (`plugin/`) that ports the s
   - `assemble_arrangement()`: Multi-section mode: parses arrangement strings like `"4:build 8:drive@7/8 2:blast"`, picks best cell per section via tag scoring. Supports per-section time signatures via `@N/M` suffix and `generative=True`.
   - `assemble_layered()`: Layer mode: mixes instrument layers (kick/snare/cymbal/toms) from different cells into one pattern, with conflict resolution.
   - Also handles: hit normalization (4-tuple to 5-tuple), probability grid realization (`realize_probability_grid`), physical constraint validation, layer extraction/conflict resolution, variation mutations (`vary_hits`), velocity drift per section, per-bar humanize overrides. All three assemble functions apply advanced humanization post-processing (flam, ghost clustering) after bar loop and pass section drift into `_process_bar()`.
-- `cell_library.py`: All rhythmic cells defined as Python functions returning dicts. Includes both fixed cells (with `hits`) and probability grid cells (with `type: "probability"` and `grid`). Contains `CELLS` registry, `STYLE_POOLS` (style -> list of cell names), `SECTION_PREFERENCES` (section type -> preferred tags), and lookup functions (`get_cell`, `get_pool`, `get_cell_for_section`). Loads user-imported cells from `user_cells/` via `load_user_cells()` and auto-integrates them into `STYLE_POOLS` via `TAG_TO_POOLS` tag-to-pool mapping.
-- `test_drumgen.py`: Test suite (pytest, 520 tests). Covers cell integrity, time signatures, style pools, assembler, humanizer, MIDI engine, end-to-end generation, probability grids, layer mode, mixed meters (including note position verification), variations, Phase 3 style palette expansion, advanced humanization (velocity contour, flam, section drift, ghost clustering, seed reproducibility), MIDI duration overshoot verification for odd meters, Stage-1 shaped randomness (trig conditions, Euclidean realization, steering determinism), section dynamics, into-aware fill sections, the zona pool's format discipline, the notation round-trip, and generated song forms.
+- `cell_library.py`: All rhythmic cells defined as Python functions returning dicts. Includes both fixed cells (with `hits`) and probability grid cells (with `type: "probability"` and `grid`). Contains `CELLS` registry, `STYLE_POOLS` (style -> list of cell names), `SECTION_PREFERENCES` (section type -> preferred tags), `SECTION_LOANS` (style -> section type -> the one cell a song plays there in place of the pool), and lookup functions (`get_cell`, `get_pool`, `get_section_loan`, `get_cell_for_section`). Loads user-imported cells from `user_cells/` via `load_user_cells()` and auto-integrates them into `STYLE_POOLS` via `TAG_TO_POOLS` tag-to-pool mapping.
+- `test_drumgen.py`: Test suite (pytest, 531 tests). Covers cell integrity, time signatures, style pools, assembler, humanizer, MIDI engine, end-to-end generation, probability grids, layer mode, mixed meters (including note position verification), variations, Phase 3 style palette expansion, advanced humanization (velocity contour, flam, section drift, ghost clustering, seed reproducibility), MIDI duration overshoot verification for odd meters, Stage-1 shaped randomness (trig conditions, Euclidean realization, steering determinism), section dynamics, into-aware fill sections, the zona pool's format discipline, the notation round-trip, generated song forms, section loans and the blast feel.
 - `midi_reader.py`: Standalone CLI + importable library. Reads `.mid` files via mido, converts to drumgen's native cell format (flat 5-tuple hits), saves as JSON in `user_cells/`. Includes content-based auto-tagging (`auto_tag_cell()`, which also detects `quiet` and `build`/`crescendo` with thresholds pinned to authored cells), validation (`validate_cell()`), hit deduplication, trailing bar trim, and content hashing for dedup. Auto-generated cell names include `_{bpm}bpm` suffix when BPM metadata is available (explicit `--name` is not affected). Exposes `midi_to_cell()`, `save_cell()`, `auto_tag_cell()`, `validate_cell()` for GUI use.
 - `als_extractor.py`: Standalone CLI. Opens `.als` files (gzip-compressed XML), finds MidiClip elements from both Session and Arrangement views, writes each as a `.mid` file to `extracted/`. Filters non-drum tracks via name blacklist (synth, sampler, pad, etc.) when `--drums-only` is used.
 - `arrangement_gen.py`: generated song forms. `FORMS` holds six shape templates as data (slots of section types, bar choices, per-mille chances, `repeat` groups); `generate_form(shape, form_seed, style)` returns an ordinary arrangement string. Every choice comes from SplitMix64 (`Dice`), never an engine RNG, so the Rust port can produce the identical form: stream 0 rolls structure, stream 1 meter turns (verses/drives only, into meters the style's BUILT-IN cells own, only when the meter is Auto). Tidy rules (fills only before intense sections, silence caps, merging, 12–40 bars) use no dice. Mirrored in `plugin/src/engine/arrangement_gen.rs`; the plugin exposes it as the FORM and FORM SEED params.
@@ -193,7 +193,7 @@ a plugin without one, never remove it.
 - `plugin/src/jam.rs`: The jam recorder. `JamRing` (in `params.rs`, inside the bank) records every pad switch with the absolute tick that pad's bar 1 landed on; the ring resets at transport start, and a stop or a bank exit closes the run with an end marker. `stitch` tiles each pad across its span into one `Pattern` on one running bar grid, with the meter map re-based and equal meters merged, and `cue_sheet` renders that map as text. SAVE JAM writes the `.mid` plus the `.txt` cue sheet under one stem, because Bitwig discards MIDI time-signature meta on import. The ring costs the audio thread two atomic stores per switch.
 - `plugin/cells/builtin.json`: Built-in cells + style pools + section preferences embedded into the plugin. Generated by `export_cells.py` from `cell_library.py` (imported user cells are excluded), rerun the export after adding or editing built-in cells.
 - `plugin/build-windows.sh`: manual fallback; cross-compiles with `cargo xtask bundle` (mingw-w64 target) into `plugin/dist/windows/`, `--install DIR` copies the bundle. Prefer CI's native MSVC artifact.
-- `export_cells.py`: Serializes `CELLS`/`STYLE_POOLS`/`SECTION_PREFERENCES` to `plugin/cells/builtin.json`.
+- `export_cells.py`: Serializes `CELLS`/`STYLE_POOLS`/`SECTION_PREFERENCES`/`SECTION_LOANS` to `plugin/cells/builtin.json`.
 
 ## Key Concepts
 
@@ -207,7 +207,7 @@ Trig conditions: an optional trailing string on a probability-grid entry, evalua
 
 Shaped randomness: `realize_probability_grid` applies a syncopation guard (a bar whose kick/snare offbeat ratio leaves `[0.10, 0.60]` is re-rolled once — Witek et al.'s inverted-U) and a tension envelope ramping mid-band probabilities across the pattern, scaled per section. Tuning knobs: `SYNC_LO/SYNC_HI`, `TENSION_START/TENSION_END` at the top of the Stage-1 block in `assembler.py` and `assembler.rs`, keep them in sync.
 
-Section dynamics: `SECTION_DYNAMICS` (assembler.py) / `section_dynamics()` (assembler.rs) maps each section type to `(vel_base, vel_slope_per_bar, tension_mult)`. A build starts −12 velocity and climbs ~15 over 8 bars while running denser; atmospheric sits −14 and thin; blast lands +7 and thick. Supersedes the old up/down drift.
+Section dynamics: `SECTION_DYNAMICS` (assembler.py) / `section_dynamics()` (assembler.rs) maps each section type to `(vel_base, vel_slope_per_bar, tension_mult)`. A build starts −12 velocity and climbs ~15 over 8 bars while running denser; atmospheric sits −14 and thin; blast lands +7 and thick, but the kick and snare of a blast cell skip that boost (see Blast feel). Supersedes the old up/down drift.
 
 Song Mode: the `song` param picks an arrangement string from `SONGS` (params.rs; index 0 is Off, so 9 built-in forms) grounded in real records — or from the user's `~/.config/drumgen/songs.txt` (`Name | 3:verse@7/8 2:blast …`, loaded once at instantiation, strict validator, whole-line reject with `nih_log`, starter file planted when missing). Song Mode drives the same `assemble_arrangement` the Python CLI uses; BARS/FILL are ignored while a song is active and METER is its home meter.
 
@@ -221,6 +221,10 @@ Style pools vs STYLE_MAP: `STYLE_POOLS` maps a style name to a list of cell name
 
 Arrangement mode: Parses `"N:section_type"` or `"N:section_type@num/den"` tokens. Section types (intro, build, verse, chorus, drive, blast, breakdown, atmospheric, silence, fill, outro) have preferred tags in `SECTION_PREFERENCES`. The assembler scores pool cells against these preferences to pick the best match. Per-section time signatures are supported via the `@N/M` suffix (e.g. `"4:verse@7/8 2:fill@4/4"`).
 
+Section loans: `SECTION_LOANS` (cell_library.py) names the cell that a style plays in one section, in every meter, instead of scoring its pool. A loan exists when the pool has no cell that suits the section, or not in every meter. Only songs read it, never loops: adding the cell to the pool instead would change every saved loop of the style, because the seed picks from the pool. The table is data in `builtin.json`, so only the lookup is mirrored (`section_loan` in `cell_library.rs`).
+
+True labels: the plugin names a `blast` section `peak` on screen when its cell lacks the tag `blast` (`build_pattern` in `worker.rs`). 12 styles blast, 18 show PEAK, and tests pin both the list and the note count behind the tag. The arrangement string, the log and `songs.txt` only know `blast`.
+
 Meter adapter: a bar's meter can differ from its cell's (a style with no cell in a forced meter, a host meter the pool lacks). `_adapt_to_bar` / `adapt_to_bar` fit the cell to the bar: same denominator, vamp the head of the figure to fill a wider bar and clip a narrower one, counting beats; different denominators, convert by TIME first so a quarter stays a quarter (a 4/4 cell in a 6/8 bar used to play its quarters as eighths, at double speed), then the same vamp/clip. The equal-denominator path decides RNG order for bars already heard and is pinned by a test against the old logic. The plugin also clamps the HOST's meter (`params::normalize_host_meter`: /4 or /8, 1..=15 beats, /2 folds to /4, anything else reads as "no host meter") before it reaches the engine. Intense sections (chorus, blast, breakdown, drive) get a crash and a kick on beat 1, each added only when the cell's own opening bar does not already play it (stacking them made a flam at every section change).
 
 Layer mode: Mix instrument layers from different cells. Four layer groups: `kick`, `snare` (includes snare_ghost, snare_rim), `cymbal` (hihat, hihat_wide_open, ride, ride_crash, crash, crash chokes, china, china_2, splash, fx_cymbal_1/2), `toms` (tom_high, tom_mid_high, tom_mid, tom_low, tom_floor). Conflicts at the same position are resolved by priority (crash/china > ride_crash/fx/splash > ride > hihat, snare > tom). CLI: `--kick/--snare/--cymbal/--toms cell_name`. GUI: "Layer Mode" expander.
@@ -232,6 +236,8 @@ Advanced humanization: Four physics-based features that model real drumming, all
 - Section push/pull drift: Timing shifts per bar based on section type. Verses gradually drag (+ms), choruses/blasts constantly push (-ms), builds gradually push, breakdowns drag. Deterministic.
 - Kick-snare flam: When kick and snare land on the same tick (both velocity > 75), kick is pulled 5-12ms earlier. Only fires at humanize >= 0.2. Uses RNG.
 - Ghost note clustering: Ghost notes gravitate toward nearby snare accents. Style-dependent intensity via `_CLUSTER_TAG_AMOUNTS` (faraquet=0.7, shellac=0.0). May add paired ghost notes. Uses RNG.
+
+Blast feel: a groove cell with the tag `blast` (songs and loops, burst beats too) gets a snare that lands 8 ms × humanize late and random timing 1.5 times as wide (`BLAST_SNARE_LATE_MS`, `BLAST_JITTER`, in both humanizers, keep them in sync; not in layer mode), and its kick and snare ignore a positive section velocity offset: accents centre on 116, and +7 on top put a quarter of the strokes at exactly 127. Draws no extra RNG.
 
 Processing order in `_process_bar()`: position_to_ticks → swing → humanize_timing → section drift → humanize_velocity → velocity_contour → velocity_offset clamp. Flam and ghost clustering are applied as post-processing after all bars are assembled.
 
@@ -250,7 +256,7 @@ Session log: the plugin appends one line per decision to `~/drumgen_output/drumg
 1. Define a function in `cell_library.py` returning a cell dict (follow existing patterns).
 2. Add the cell to the `CELLS` registry dict at the bottom of `cell_library.py`.
 3. Add the cell name to relevant entries in `STYLE_POOLS`. A new style also needs a line in `STYLE_FAMILIES` (`plugin/src/params.rs`), or the editor cannot reach it; a test fails until it has one.
-4. Use tags that match `SECTION_PREFERENCES` keys so arrangement mode can select the cell appropriately.
+4. Use tags that match `SECTION_PREFERENCES` keys so arrangement mode can select the cell appropriately. If `SECTION_LOANS` has an entry for that style and section, songs play the loan, not your cell: remove the entry.
 
 Adding probability grid cells: Same as above, but the cell dict uses `"type": "probability"` and `"grid"` instead of `"hits"`. Include `"generative"` in tags. Entries are 5-tuples `(beat, sub, inst, prob, vel)`, 6-tuples (either `(bar, …)` or `(…, cond)`, disambiguated by whether position 2 is a string), or 7-tuples with both.
 
