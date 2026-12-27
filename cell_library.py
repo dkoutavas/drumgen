@@ -3800,6 +3800,52 @@ def _lord_snow_slow_six_3_4():
     }
 
 
+def _lord_snow_crash_drive_4_4():
+    """Lord Snow loud: a crash on every eighth, the snare on 2 and 4, and a kick
+    that runs in pairs between them. In 13 loud bars of Shrine Of Azura (Riften)
+    and Dark Cloud the kick is on 3 and its "and" in at least 85% of the bars,
+    and right after the snare on 4 in 62%. The answer in bar 2 and the way out
+    are written here.
+
+    Only songs play it, as their chorus. That was lord_snow_static_wall, which
+    the verse can pick too, so a song could stay on one groove."""
+    grid = []
+    for bar in (1, 2):
+        # The wall holds: a quarter-note crash, a downbeat or a backbeat never drops.
+        for beat in (1, 2, 3, 4):
+            grid.append((bar, beat, 0.0, "crash_1", 1.0, "accent"))
+            grid.append((bar, beat, 0.5, "crash_1", 0.93, "normal"))
+        grid += [
+            (bar, 1, 0.0, "kick", 1.0, "accent"),
+            (bar, 2, 0.0, "snare", 1.0, "accent"),
+            (bar, 3, 0.0, "kick", 1.0, "accent"),
+            (bar, 3, 0.5, "kick", 0.95, "normal"),
+            (bar, 4, 0.0, "snare", 1.0, "accent"),
+            (bar, 4, 0.25, "kick", 0.9, "normal"),
+        ]
+    grid += [
+        # Bar 1 runs: a second pair on 1, sometimes a push into 3.
+        (1, 1, 0.5, "kick", 0.85, "normal"),
+        (1, 2, 0.5, "kick", 0.4, "normal"),
+        # Bar 2 answers: the snare comes early, then the kick leans into 3.
+        (2, 1, 0.5, "snare", 0.85, "normal"),
+        (2, 2, 0.5, "kick", 0.85, "normal"),
+        # Way out on the toms, on the last bar.
+        (2, 4, 0.5, "tom_low", 0.9, "normal", "last"),
+        (2, 4, 0.75, "tom_floor", 0.9, "accent", "last"),
+    ]
+    return {
+        "name": "lord_snow_crash_drive_4_4",
+        "tags": ["lord_snow", "emoviolence", "intense", "driving", "generative"],
+        "type": "probability",
+        "time_sig": (4, 4),
+        "num_bars": 2,
+        "humanize": 0.35,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
 def _kidcrash_slow_six_3_4():
     """Kidcrash quiet: three beats that move, a snare, three beats of air. The
     cycle was measured on the ending of Space Between Mountains (Snacks): a
@@ -4017,6 +4063,7 @@ CELLS = {cell["name"]: cell for cell in [
     # From Riften and Snacks (2026-12-27), in no pool: songs borrow them
     _lord_snow_slow_six_4_4(),
     _lord_snow_slow_six_3_4(),
+    _lord_snow_crash_drive_4_4(),
     _kidcrash_slow_six_4_4(),
     _kidcrash_slow_six_3_4(),
 ]}
@@ -4241,7 +4288,8 @@ SECTION_LOANS = {
     "dbeat": {**_EXTREME_LOANS, "build": "daitro_quiet_build"},
     # Its loudest cell has one kick per quarter note, which is no blast.
     "lord_snow": _quiet_loans(("lord_snow_slow_six_4_4", "lord_snow_slow_six_3_4"),
-                              blast="emoviolence_blast_crash"),
+                              blast="emoviolence_blast_crash",
+                              chorus="lord_snow_crash_drive_4_4"),
     # Its only 7/8 cell is a quiet one, and a 7/8 blast played that.
     "black_metal": {"blast": "liturgy_burst_beat"},
     # The same in reverse: its odd-meter cells are neither quiet nor a blast.

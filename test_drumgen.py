@@ -2501,6 +2501,18 @@ class TestSectionLoans:
         assert "daitro_blast_release" not in STYLE_POOLS["raein"]
         assert len(kicks) >= 1.5 * 8, "raein has no blast of its own"
 
+    def test_a_lord_snow_chorus_is_never_the_verse(self):
+        """Both could be lord_snow_static_wall, so a song stayed on one groove.
+        Cut to fewer beats, the chorus still has a snare in every bar."""
+        verses = {cell["name"] for _, cell in _section_picks("lord_snow", "verse")}
+        choruses = {cell["name"] for _, cell in _section_picks("lord_snow", "chorus")}
+        assert choruses == {"lord_snow_crash_drive_4_4"} and not choruses & verses
+        for num, den in METERS:
+            bar = num * 4 * DEFAULT_PPQ // den
+            events = assemble_arrangement("lord_snow", f"4:chorus@{num}/{den}", tempo=168, seed=3,
+                                          humanize=0.0, generative=True)["events"]
+            assert {e[0] // bar for e in events if e[1] == "snare"} == {0, 1, 2, 3}, (num, den)
+
     def test_quiet_sections_play_a_cell_that_fits_in_every_meter(self):
         """In 4/4, 59 of 120 pairs of style and quiet section had no fitting
         cell and played a normal groove."""
@@ -2551,6 +2563,20 @@ class TestSlowSix:
                                           humanize=0.0)["events"]
             with_snare += any(e[1] == "snare" for e in events)
         assert with_snare >= 17
+
+    @pytest.mark.parametrize("band", ["lord_snow", "kidcrash"])
+    @pytest.mark.parametrize("bars, meter, whole", [(12, 4, True), (8, 4, False),
+                                                    (12, 3, True), (8, 3, True)])
+    def test_twelve_bars_loop_without_a_limp(self, band, bars, meter, whole):
+        """BITWIG.md tells you to loop the quiet part over 12 bars: the cycle
+        is six beats, and 8 bars of 4/4 cut it at the loop point."""
+        beats = bars * meter
+        for seed in range(10):
+            events = assemble_arrangement(band, f"{bars}:atmospheric@{meter}/4", tempo=168,
+                                          seed=seed, humanize=0.0, generative=True)["events"]
+            snares = [e[0] // DEFAULT_PPQ for e in events if e[1] == "snare"]
+            gaps = {(b - a) % beats % 6 for a, b in zip(snares, snares[1:] + snares[:1])}
+            assert (gaps == {0}) == whole
 
 
 class TestVerse:
