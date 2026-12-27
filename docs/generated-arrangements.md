@@ -8,6 +8,12 @@ reason the bank exists … needs a plan session before code"). The decisions
 are at the end; the brief for them was "the most creative option that stays
 easy to understand".
 
+Update 2026-12-27: the params below are unchanged, but the editor no longer
+shows SONG, FORM and FORM SEED as three controls. SONG is one switch with six
+layouts, and each layout holds its hand-written songs and then its generated
+ones (`Part` in `plugin/src/params.rs`). Decision 1's second dice is the ▶
+arrow now.
+
 ## What it is
 
 A generated arrangement is a **song form**: a sequence of sections with bar

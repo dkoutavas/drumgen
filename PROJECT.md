@@ -127,7 +127,7 @@ Scale: 121 cells (32 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 520 Python + 171 Rust tests green.
+cells, 520 Python + 175 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -182,7 +182,7 @@ was the first two; it is clean now and CI runs it.
 | Meter | a promise, never a filter: host time signature followed live in Auto; forced 3/4 · 4/4 · 5/4 · 6/4 · 6/8 · 7/8; per-section `@N/M`; fallback cells adapt to the requested bar |
 | Pattern bank | 16 pads (MIDI notes 36–51 + GUI), stored param snapshots (song and form included), bar-quantized switching, persists with the project, patterns regenerate from seeds |
 | Session log | `~/drumgen_output/drumgen.log`: one line per decision (triggers, swaps, bank exits, dirty causes, generations), every song or form as a `songs.txt` line |
-| GUI | 8-bit (Sweetie-16 + Press Start 2P), 720×440 resizable, FORM + FORM SEED, horizon strip w/ sweeping playhead cursor, telegraph countdown, bank row, step grid, pageable bars |
+| GUI | 8-bit (Sweetie-16 + Press Start 2P), 720×440 resizable, one LOOP / SONG switch (songs filed under six layouts), NEW BEAT + PREVIOUS, horizon strip w/ sweeping playhead cursor, telegraph countdown, bank row, step grid, pageable bars |
 | Export | SAVE .MID (hand-rolled SMF, file named after the song or form) + `on_save` hook → auto MusicXML score |
 | No-DAW checks | Streamlit smoke test, before/after audio renders, cell and form auditions, plugin editor screenshots (`scripts/`) |
 | Notation | `notation.py` → MusicXML → MuseScore 4 (installed via Flatpak) → PDF |
@@ -335,19 +335,26 @@ From 2026-10-18 (the merge that brought the jam recorder across):
   sound from bar 1 (the origin re-anchors to the timeline on start).
 - The drum-channel MIDI guard: notes on the drum channel must not fire pads.
 
+From 2026-12-27 (editor simplification, steps 1 and 2 of 5; seen in the
+headless standalone build only):
+
+- LOOP / SONG in Bitwig: is every hand-written song under the layout where you
+  look for it? Does SONG after LOOP come back to the song you left?
+- One click on a layout can write two host params (Song and Form). Does one
+  undo in Bitwig take you back, or two?
+- Keep by clicking an empty pad: does a stray click in a jam bother you?
+
 From 2026-10-12 (renders were sent with listening sheets; regenerate them
 with the scripts in §6):
 
 - Generated forms by ear (`scripts/audition_forms.py`): does each shape
   read as its name? Taste calls: is a meter turn at the Arc's peak a lift or a
   stumble, and is Slow Burn's missing payoff tension or anticlimax?
-- FORM in Bitwig: the stepper and the FORM SEED box (click rolls, drag
-  scrubs), a pad that stores a form surviving a project reload, a host meter
+- Generated songs in Bitwig: ▶ past the hand-written ones, a pad that stores a form surviving a project reload, a host meter
   flip under Auto re-baking a form pad, and the `SONG` line in the log.
 - The four intro/outro sketch cells (`scripts/audition_cells.py`): keep,
   rework or drop, and whether each joins its pools (see the matrix below).
-- DICE now reads `DICE` and the telegraph arrow is `▶`: check both at
-  Bitwig's scale.
+- The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.
 - The help pass: hover texts at Bitwig's scale and tooltip delay, and the
@@ -361,7 +368,7 @@ From 2026-10-02:
   the figure, instead of playing at double speed. This one is a taste call.
 - Store two pads, one with a forced meter, save, reopen: both play. Jam, stop,
   rewind, play: sound from bar 1. Loop a region across a pad switch.
-- STORE while a pad plays copies that pad. Drag a knob: one undo step.
+- Clicking an empty pad while a pad plays copies that pad. Drag a knob: one undo step.
 - Playback across a tempo ramp; a host in 9/8 or 12/8 under Auto; a 7/4 bar in
   the step grid.
 - Open question, not a bug report: drumgen consumes the track's incoming notes

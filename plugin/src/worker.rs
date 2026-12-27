@@ -649,7 +649,7 @@ mod tests {
 
     #[test]
     fn a_stored_slot_sounds_exactly_like_what_was_stored() {
-        // STORE's whole promise: the pad plays back the sound that was captured,
+        // A kept pad's whole promise: the pad plays back the sound that was captured,
         // note for note. Both paths run build_pattern, so this pins that the
         // slot route never diverges (a different seed salt, a dropped param).
         let worker = GenWorker::spawn(GenerationManager::new());

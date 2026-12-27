@@ -29,10 +29,13 @@ DISPLAY_NUM=:97
 STEPS=(
   "01-help-overlay|140,20|1"
   "02-hover-humanize|140,20 h:28,93|1.5"
-  "03-form-maze|292,165 292,165 292,165 292,165 292,165 h:228,165|1.5"
-  "04-hover-bars-under-form|h:180,81|1.5"
-  "05-form-rolled|343,165|1.5"
-  "06-pad-playing|36,201 82,201 82,201 h:608,128 h:82,201|4"
+  "03-song-maze|84,146 464,146 h:464,146|1.5"
+  "04-generated-maze|48,178 48,178 48,178 h:200,178|1.5"
+  "05-one-song-back|20,178|1.5"
+  "06-loop-longer-than-its-bars|32,146 224,146 224,146|1.5"
+  "07-song-comes-back|84,146|1.5"
+  "08-kept-pad-playing|58,214 308,74 58,214 h:600,310|4"
+  "09-previous-leaves-the-pad|404,74|1.5"
 )
 
 for tool in Xvfb xdotool ffmpeg cargo git; do

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use crate::engine::midi_math::PPQ;
 use crate::export;
 use crate::jam;
-use crate::params::{self, DrumgenParams};
+use crate::params::{self, DrumgenParams, Part};
 use crate::pattern::Pattern;
 
 // ── Sweetie-16 derived palette ──
@@ -106,24 +106,162 @@ fn step_int(setter: &ParamSetter, p: &IntParam, cur: i32, delta: i32, count: i32
     setter.end_set_parameter(p);
 }
 
-/// A labelled ◀ value ▶ stepper. Returns the chosen delta (-1/0/+1).
-/// `hint` is the hover text on the title and the value (what it is now, what
-/// a click does); `disabled_hint` replaces it while the stepper is greyed
-/// out, to say why.
-fn stepper(
+/// Write an IntParam as one host gesture, only if it changes.
+fn set_int(setter: &ParamSetter, p: &IntParam, value: i32) {
+    if p.value() != value {
+        setter.begin_set_parameter(p);
+        setter.set_parameter(p, value);
+        setter.end_set_parameter(p);
+    }
+}
+
+/// Write a loop-or-song choice into the three host params behind it. SONG goes
+/// first and FORM last: FORM overrides SONG, so if the audio thread looks
+/// between two writes, it still finds the old choice or the new one.
+fn set_part(setter: &ParamSetter, params: &DrumgenParams, part: Part) {
+    match part {
+        Part::Loop => set_int(setter, &params.song, 0),
+        Part::Written(song) => set_int(setter, &params.song, song),
+        Part::Generated(_, seed) => set_int(setter, &params.form_seed, seed),
+    }
+    set_int(setter, &params.form, if let Part::Generated(form, _) = part { form } else { 0 });
+}
+
+/// One button of a "pick one" group; the picked one is lit.
+fn choice(ui: &mut egui::Ui, label: &str, picked: bool, hint: &str) -> bool {
+    ui.add(
+        egui::Button::new(egui::RichText::new(label).color(if picked { BG } else { TEXT }))
+            .fill(if picked { ACCENT_B } else { PANEL }),
+    )
+    .on_hover_text(tip(hint))
+    .clicked()
+}
+
+/// How long the part is and what shape it takes: a loop with its bars and
+/// fills, or a song from one of the layouts. `plays` is the length of the
+/// knobs' pattern, None while a pad plays something else.
+fn part_row(
     ui: &mut egui::Ui,
-    label: &str,
-    value: &str,
-    value_width: f32,
-    hint: &str,
-    disabled_hint: &str,
-) -> i32 {
+    setter: &ParamSetter,
+    params: &DrumgenParams,
+    part: Part,
+    last_song: &mut Option<Part>,
+    plays: Option<usize>,
+) {
+    let looping = part == Part::Loop;
+    if !looping {
+        *last_song = Some(part);
+    }
+    let mut pick = None;
+    let every = params::fill_of(params.fill.value());
+
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        if choice(ui, "LOOP", looping, "a groove that repeats. You set its length and its fills") {
+            pick = Some(Part::Loop);
+        }
+        if choice(ui, "SONG", !looping, "a whole song: sections that build, stop and change, \
+            with their own fills. Pick a layout, then step through its songs")
+            && looping
+        {
+            pick = Some(last_song.unwrap_or(Part::first(1)));
+        }
+        ui.add_space(8.0);
+
+        if looping {
+            let bars = params.bars.value();
+            let hint = format!("loop length: {bars} bars (1 to 16)");
+            ui.label(egui::RichText::new("BARS").color(DIM)).on_hover_text(tip(&hint));
+            if ui.button("◀").clicked() {
+                set_int(setter, &params.bars, (bars - 1).max(1));
+            }
+            ui.add_sized([24.0, 24.0], egui::Label::new(bars.to_string())).on_hover_text(tip(&hint));
+            if ui.button("▶").clicked() {
+                set_int(setter, &params.bars, (bars + 1).min(16));
+            }
+            ui.add_space(8.0);
+            let hint = "a fill is a short drum break that closes a phrase";
+            ui.label(egui::RichText::new("FILL").color(DIM)).on_hover_text(tip(hint));
+            for i in 0..params::FILLS.len() as i32 {
+                let label = params::fill_label(i).to_uppercase();
+                if choice(ui, &label, params.fill.value() == i, hint) {
+                    set_int(setter, &params.fill, i);
+                }
+            }
+        } else {
+            for layout in params::layouts() {
+                let first = Part::first(layout);
+                let hint = format!("{}. Opens on: {}", params::layout_about(layout), first.label());
+                let label = params::layout_label(layout).to_uppercase();
+                if choice(ui, &label, part.layout() == layout, &hint) {
+                    pick = Some(first);
+                }
+            }
+        }
+    });
+
+    // Same height in both modes, so the grids below never jump.
+    ui.horizontal(|ui| {
+        ui.set_min_height(24.0);
+        let length = plays.map(|n| format!(" · {n} bars")).unwrap_or_default();
+        if looping {
+            let bars = params.bars.value() as usize;
+            let nth = if every == 2 { "2nd".to_string() } else { format!("{every}th") };
+            let line = match (every, plays) {
+                (0, _) => format!("repeats {bars} bars · no fill"),
+                (_, Some(n)) if n != bars => {
+                    format!("plays {bars} bars as a loop of {n}, so that every {nth} bar is a fill")
+                }
+                _ => format!("repeats {bars} bars · every {nth} bar is a fill"),
+            };
+            ui.label(egui::RichText::new(line).color(DIM));
+            return;
+        }
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let (back, on) = (part.previous(), part.next());
+        if ui
+            .add_enabled(back.is_some(), egui::Button::new("◀"))
+            .on_hover_text(tip("the song before this one in the layout"))
+            .on_disabled_hover_text(tip("this is the first song in the layout"))
+            .clicked()
+        {
+            pick = back;
+        }
+        if ui
+            .add_enabled(on.is_some(), egui::Button::new("▶"))
+            .on_hover_text(tip("the next song in the layout: the hand-written ones first, \
+                then a new generated one with every click"))
+            .on_disabled_hover_text(tip("this is the last of your own songs"))
+            .clicked()
+        {
+            pick = on;
+        }
+        ui.add_space(4.0);
+        let origin = match part {
+            Part::Generated(..) => "generated",
+            _ => "written by hand",
+        };
+        ui.label(format!("{} · {origin}{length}", part.label())).on_hover_text(tip(
+            match part {
+                Part::Generated(..) => "the same layout and number give the same song every \
+                    time, in the CLI too (--form, --form-seed)".to_string(),
+                _ => params::song_str(params.song.value()).to_string(),
+            },
+        ));
+    });
+
+    if let Some(part) = pick {
+        set_part(setter, params, part);
+    }
+}
+
+/// A labelled ◀ value ▶ stepper. Returns the chosen delta (-1/0/+1).
+/// `hint` is the hover text on the title and the value: what it is now, and
+/// what a click does.
+fn stepper(ui: &mut egui::Ui, label: &str, value: &str, value_width: f32, hint: &str) -> i32 {
     let mut delta = 0;
-    let off_hint = if disabled_hint.is_empty() { hint } else { disabled_hint };
     ui.vertical(|ui| {
-        ui.label(egui::RichText::new(label).color(DIM))
-            .on_hover_text(tip(hint))
-            .on_disabled_hover_text(tip(off_hint));
+        ui.label(egui::RichText::new(label).color(DIM)).on_hover_text(tip(hint));
         ui.horizontal(|ui| {
             if ui.button("◀").clicked() {
                 delta = -1;
@@ -132,8 +270,7 @@ fn stepper(
                 [value_width, 24.0],
                 egui::Label::new(egui::RichText::new(value).color(TEXT)),
             )
-            .on_hover_text(tip(hint))
-            .on_disabled_hover_text(tip(off_hint));
+            .on_hover_text(tip(hint));
             if ui.button("▶").clicked() {
                 delta = 1;
             }
@@ -187,57 +324,6 @@ fn pixel_knob(ui: &mut egui::Ui, setter: &ParamSetter, label: &str, p: &FloatPar
         resp.on_hover_text(tip(hint));
 
         ui.label(egui::RichText::new(format!("{:>3.0}%", value * 100.0)).color(TEXT));
-    });
-}
-
-/// The FORM SEED box: click rolls a new form (the same prime-stride dice as
-/// DICE), drag scrubs. One widget for both, so the form's dice sits next to
-/// the shape it rolls and the row keeps its width.
-fn form_seed_box(ui: &mut egui::Ui, setter: &ParamSetter, p: &IntParam, shape: &str, acc: &mut f32) {
-    let hint = format!(
-        "{shape} {:04}: this seed is the form. Click: roll a new one · drag: scrub. \
-         The same shape and seed give the same form every time, in the CLI too",
-        p.value()
-    );
-    let off = "FORM is Off. Pick a shape with FORM, then roll it here";
-    ui.vertical(|ui| {
-        ui.label(egui::RichText::new("FORM SEED").color(DIM))
-            .on_hover_text(tip(&hint))
-            .on_disabled_hover_text(tip(off));
-        let (rect, resp) = ui.allocate_exact_size(egui::vec2(64.0, 24.0), egui::Sense::click_and_drag());
-        let painter = ui.painter_at(rect);
-        let live = ui.is_enabled();
-        painter.rect_filled(rect, 0.0, if live { ACCENT_B } else { PANEL });
-        painter.rect_stroke(rect, 0.0, egui::Stroke::new(2.0f32, TEXT), egui::StrokeKind::Inside);
-        painter.text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            format!("{:04}", p.value()),
-            egui::FontId::proportional(8.0),
-            if live { BG } else { DIM },
-        );
-        if resp.clicked() {
-            setter.begin_set_parameter(p);
-            setter.set_parameter(p, params::dice_roll(p.value()));
-            setter.end_set_parameter(p);
-        }
-        if resp.drag_started() {
-            setter.begin_set_parameter(p);
-        }
-        if resp.dragged() {
-            *acc += resp.drag_delta().x - resp.drag_delta().y;
-            let steps = *acc as i32;
-            if steps != 0 {
-                *acc -= steps as f32;
-                setter.set_parameter(p, (p.value() + steps).rem_euclid(10000));
-            }
-        } else {
-            *acc = 0.0;
-        }
-        if resp.drag_stopped() {
-            setter.end_set_parameter(p);
-        }
-        resp.on_hover_text(tip(&hint)).on_disabled_hover_text(tip(off));
     });
 }
 
@@ -401,7 +487,7 @@ fn telegraph_bank(queued: i32) -> Option<(String, bool)> {
     (queued >= 0).then(|| (format!("▶ SLOT {} NEXT BAR", queued + 1), true))
 }
 
-/// The 16-slot pattern bank: store the current sound, trigger it later.
+/// The 16-slot pattern bank: keep the current sound, trigger it later.
 ///
 /// Reads the audio thread's `active`/`queued` atomics for display and writes
 /// `trigger` for a click. Storing locks the bank outright — this is the GUI
@@ -409,7 +495,6 @@ fn telegraph_bank(queued: i32) -> Option<(String, bool)> {
 fn bank_row(
     ui: &mut egui::Ui,
     params: &DrumgenParams,
-    armed: &mut bool,
     blink_on: bool,
     save_msg: &mut String,
 ) {
@@ -421,27 +506,13 @@ fn bank_row(
     let ready = bank.ready.load(Ordering::Relaxed);
 
     ui.horizontal(|ui| {
-        // Tight gaps: STORE, 16 pads and SAVE JAM must fit the default window.
-        // A wider row pushes every right-aligned control off the edge.
+        // Tight gaps: the label, 16 pads and SAVE JAM must fit the default
+        // window. A wider row pushes every right-aligned control off the edge.
         ui.spacing_mut().item_spacing.x = 4.0;
-        let store = ui
-            .add_sized(
-                [56.0, 24.0],
-                egui::Button::new(
-                    egui::RichText::new("STORE").color(if *armed { BG } else { TEXT }),
-                )
-                .fill(if *armed { ACCENT_B } else { PANEL }),
-            )
-            .on_hover_text(tip(if *armed {
-                "STORE is armed: click a pad to store what is playing into it. \
-                 Click STORE again to cancel"
-            } else {
-                "arm, then click a pad to copy what is playing into it: \
-                 the pad that is playing, or the knobs when none is. ? explains the bank"
-            }));
-        if store.clicked() {
-            *armed = !*armed;
-        }
+        ui.label(egui::RichText::new("KEEP").color(DIM)).on_hover_text(tip(
+            "click an empty pad to keep what is playing: the pad that is playing, \
+             or the knobs when none is. ? explains the bank",
+        ));
 
         // One lock per frame for the masks and the pad summaries (GUI
         // thread; the audio side only ever try_locks).
@@ -450,7 +521,10 @@ fn bank_row(
             let sums = (0..params::BANK_SLOTS).map(|i| guard.slot(i).map(slot_summary)).collect();
             (guard.filled_mask(), sums)
         };
-        let mut store_into: Option<usize> = None;
+        // The first empty pad looks like a button: that is where the next
+        // sound goes. Any other empty pad takes it too.
+        let next_empty = summaries.iter().position(Option::is_none);
+        let mut keep_in: Option<usize> = None;
         let mut clear: Option<usize> = None;
 
         for (i, holds) in summaries.iter().enumerate() {
@@ -465,9 +539,9 @@ fn bank_row(
             let state = pad_state(filled, is_ready, is_active);
             let fill = pad_fill(state, is_queued && blink_on);
             ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, fill);
-            // The playing pad gets a hard border too: on a pixel panel a
-            // shade-only difference is not a difference.
-            if is_active || is_queued {
+            // The playing pad gets a hard border: on a pixel panel a shade-only
+            // difference is not a difference.
+            if is_active || is_queued || next_empty == Some(i) {
                 ui.painter().rect_stroke(
                     rect,
                     egui::CornerRadius::ZERO,
@@ -478,11 +552,11 @@ fn bank_row(
             ui.painter().text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                format!("{}", i + 1),
+                if next_empty == Some(i) { "+".to_string() } else { format!("{}", i + 1) },
                 egui::FontId::new(8.0, egui::FontFamily::Proportional),
                 if is_active || (is_queued && blink_on) {
                     BG
-                } else if filled {
+                } else if filled || next_empty == Some(i) {
                     TEXT
                 } else {
                     DIM
@@ -493,15 +567,14 @@ fn bank_row(
                 i + 1,
                 state,
                 is_queued,
-                *armed,
                 holds.as_deref(),
             )));
             if resp.clicked() {
-                if *armed {
-                    store_into = Some(i);
-                } else if filled {
+                if filled {
                     // slot+1, so 0 can mean "nothing pending".
                     bank.trigger.store(i as i32 + 1, Ordering::Relaxed);
+                } else {
+                    keep_in = Some(i);
                 }
             }
             if resp.secondary_clicked() {
@@ -548,7 +621,7 @@ fn bank_row(
             };
         }
 
-        if let Some(i) = store_into {
+        if let Some(i) = keep_in {
             let style_index = params.style.value();
             let knobs = || params::SlotSnapshot {
                 style_name: bank
@@ -576,7 +649,6 @@ fn bank_row(
             };
             bank.lock().slots[i] = Some(snapshot);
             bank.bump();
-            *armed = false;
         }
         if let Some(i) = clear {
             bank.lock().slots[i] = None;
@@ -649,20 +721,13 @@ fn pad_fill(state: PadState, queued_blink: bool) -> egui::Color32 {
 }
 
 /// Hover text for pad `n` (1-based): what it holds and what a click does now.
-fn pad_hint(n: usize, state: PadState, queued: bool, armed: bool, holds: Option<&str>) -> String {
+fn pad_hint(n: usize, state: PadState, queued: bool, holds: Option<&str>) -> String {
     let holds = holds.unwrap_or("");
-    if armed {
-        return if holds.is_empty() {
-            format!("pad {n}: click to store what is playing here")
-        } else {
-            format!("pad {n}: click to replace ({holds}) with what is playing")
-        };
-    }
     if queued {
         return format!("pad {n}: {holds}. Takes over at the next bar");
     }
     match state {
-        PadState::Empty => format!("pad {n} is empty. Arm STORE, then click here to store what is playing"),
+        PadState::Empty => format!("pad {n} is empty. Click: keep what is playing here"),
         PadState::Generating => format!(
             "pad {n}: {holds}. Still generating: click now and it plays at the next bar once ready \
              · right-click: clear"
@@ -670,7 +735,7 @@ fn pad_hint(n: usize, state: PadState, queued: bool, armed: bool, holds: Option<
         PadState::Ready => format!("pad {n}: {holds}. Click: play from the next bar · right-click: clear"),
         PadState::Playing => format!(
             "pad {n} is playing: {holds}. Click another pad to switch at the next bar. \
-             Touching any knob or stepper leaves the bank"
+             Touching a knob or a button above the pads leaves the bank"
         ),
     }
 }
@@ -695,7 +760,7 @@ fn help_overlay(ctx: &egui::Context, open: &mut bool, top_left: egui::Pos2, widt
                 .show(ui, |ui| {
                     ui.set_width(width);
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("THE BANK: BUILD, THEN JAM").color(ACCENT_B));
+                        ui.label(egui::RichText::new("THE BANK: KEEP, THEN JAM").color(ACCENT_B));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.button("CLOSE").clicked() {
                                 *open = false;
@@ -711,14 +776,13 @@ fn help_overlay(ctx: &egui::Context, open: &mut bool, top_left: egui::Pos2, widt
                             ui.add(egui::Label::new(tip(body).color(TEXT)).wrap());
                         });
                     };
-                    row(ui, "1 BUILD", "Dial a sound with the knobs (style, seed, song or form), \
-                        arm STORE, click a pad. Up to 16 sounds.");
+                    row(ui, "1 KEEP", "Dial a sound, then click an empty pad: the pad keeps what \
+                        is playing. Up to 16 sounds. Right-click a pad to clear it.");
                     row(ui, "2 JAM", "Click a pad, or play MIDI notes 36 to 51 (C1 up) into the \
                         track: it takes over at the next bar.");
-                    row(ui, "LEAVE", "Touch any knob or stepper and the knobs play again. Tempo \
-                        changes keep the bank (pads re-bake).");
-                    row(ui, "KEEP", "Pads save with the project and regenerate from their seeds.");
-                    row(ui, "TWO DICE", "DICE rolls the notes. FORM SEED rolls the song form.");
+                    row(ui, "LEAVE", "Touch any knob or button above the pads and the knobs play \
+                        again. Tempo changes keep the bank (pads re-bake).");
+                    row(ui, "SAVED", "Pads save with the project and regenerate from their seeds.");
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.add_sized(
@@ -727,7 +791,7 @@ fn help_overlay(ctx: &egui::Context, open: &mut bool, top_left: egui::Pos2, widt
                         );
                         for (state, blink, name) in [
                             (PadState::Empty, false, "empty"),
-                            (PadState::Generating, false, "stored, generating"),
+                            (PadState::Generating, false, "kept, generating"),
                             (PadState::Ready, false, "ready"),
                             (PadState::Playing, false, "playing"),
                             (PadState::Ready, true, "next bar (blinks)"),
@@ -1000,17 +1064,14 @@ mod tests {
     #[test]
     fn a_pad_hover_says_what_a_click_does_now() {
         let holds = Some("fugazi · seed 0042 · 4 bars");
-        let ready = pad_hint(3, PadState::Ready, false, false, holds);
+        let ready = pad_hint(3, PadState::Ready, false, holds);
         assert!(ready.starts_with("pad 3: fugazi") && ready.contains("play from the next bar"), "{ready}");
-        let gen = pad_hint(3, PadState::Generating, false, false, holds);
+        let gen = pad_hint(3, PadState::Generating, false, holds);
         assert!(gen.contains("Still generating"), "{gen}");
-        let playing = pad_hint(3, PadState::Playing, false, false, holds);
+        let playing = pad_hint(3, PadState::Playing, false, holds);
         assert!(playing.contains("leaves the bank"), "{playing}");
-        assert!(pad_hint(3, PadState::Ready, true, false, holds).contains("next bar"));
-        assert!(pad_hint(3, PadState::Empty, false, false, None).contains("Arm STORE"));
-        // Armed: storing, and it warns before replacing.
-        assert!(pad_hint(3, PadState::Empty, false, true, None).contains("store what is playing"));
-        assert!(pad_hint(3, PadState::Ready, false, true, holds).contains("replace (fugazi"));
+        assert!(pad_hint(3, PadState::Ready, true, holds).contains("next bar"));
+        assert!(pad_hint(3, PadState::Empty, false, None).contains("keep what is playing"));
     }
 
     /// Every non-ASCII character this editor shows must exist in a loaded
@@ -1270,6 +1331,56 @@ mod tests {
         });
     }
 
+    /// A host that takes every write and does nothing, for drawing a row that
+    /// needs a ParamSetter.
+    struct NoHost;
+    impl GuiContext for NoHost {
+        fn plugin_api(&self) -> PluginApi {
+            PluginApi::Standalone
+        }
+        fn request_resize(&self) -> bool {
+            false
+        }
+        unsafe fn raw_begin_set_parameter(&self, _: ParamPtr) {}
+        unsafe fn raw_set_parameter_normalized(&self, _: ParamPtr, _: f32) {}
+        unsafe fn raw_end_set_parameter(&self, _: ParamPtr) {}
+        fn get_state(&self) -> nih_plug::wrapper::state::PluginState {
+            unimplemented!("no test saves state")
+        }
+        fn set_state(&self, _: nih_plug::wrapper::state::PluginState) {}
+    }
+
+    /// The Loop / Song row fits the default window in every state, and keeps
+    /// one height, so that the grids below it never jump.
+    #[test]
+    fn the_part_row_fits_and_never_changes_height() {
+        let params = DrumgenParams::new(vec!["posthardcore".into()]);
+        let mut parts = vec![Part::Loop];
+        parts.extend(params::layouts().map(Part::first));
+        parts.push(Part::Generated(params::form_index("quiet_loud"), 9999));
+        let mut heights = Vec::new();
+        for part in parts {
+            let ctx = egui::Context::default();
+            let mut size = egui::Vec2::ZERO;
+            for _ in 0..2 {
+                let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                    install_theme(ctx);
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let row = ui.scope(|ui| {
+                            let setter = ParamSetter::new(&NoHost);
+                            part_row(ui, &setter, &params, part, &mut None, Some(120));
+                        });
+                        size = row.response.rect.size();
+                    });
+                });
+            }
+            let room = params::EDITOR_WIDTH as f32 - 2.0 * MARGIN;
+            assert!(size.x > 300.0 && size.x <= room, "{part:?} is {}px, room is {room}px", size.x);
+            heights.push(size.y);
+        }
+        assert!(heights.windows(2).all(|h| h[0] == h[1]), "the row changes height: {heights:?}");
+    }
+
     /// The bank row is the widest row. When SAVE JAM joined it, it grew to
     /// 752px in the 720px default window and pushed the bar pager, the help
     /// overlay's CLOSE and itself off the right edge.
@@ -1284,7 +1395,7 @@ mod tests {
                 install_theme(ctx);
                 egui::CentralPanel::default().show(ctx, |ui| {
                     let row = ui.scope(|ui| {
-                        bank_row(ui, &params, &mut false, false, &mut String::new());
+                        bank_row(ui, &params, false, &mut String::new());
                     });
                     width = row.response.rect.width();
                 });
@@ -1302,17 +1413,14 @@ struct UiState {
     save_msg: String,
     /// Sub-pixel remainder for the SEED drag widget.
     seed_acc: f32,
-    /// Same, for the FORM SEED box.
-    form_seed_acc: f32,
     /// Which bar the step grid shows (0-based; clamped to the pattern).
     view_bar: usize,
     /// Grid follow mode while the transport runs: 0 = MANUAL (pager), 1 = NOW
     /// (playhead bar), 2 = NEXT (upcoming bar — the jam default).
     follow: u8,
-    /// STORE is armed: the next pad click captures the current sound instead of
-    /// triggering. Deliberately not persisted — arming is a gesture, and a
-    /// project that reopened armed would eat the first pad press.
-    store_armed: bool,
+    /// The song that SONG goes back to after a visit to LOOP. Not persisted:
+    /// the params hold what is playing.
+    last_song: Option<Part>,
     /// The `?` overlay is open. Not persisted: help is a moment, not a mode.
     help_open: bool,
 }
@@ -1402,7 +1510,7 @@ pub fn create(
                             let style_hint = if bank_active >= 0 {
                                 format!(
                                     "pad {} is playing, so the knobs are not what you hear. \
-                                     Touch any knob or stepper to leave the bank",
+                                     Touch a knob or a button above the pads to leave the bank",
                                     bank_active + 1
                                 )
                             } else {
@@ -1424,7 +1532,10 @@ pub fn create(
                     });
                     ui.separator();
 
-                    // Control row: knobs + steppers.
+                    // The knobs, and the buttons for a new beat.
+                    let part = Part::of(
+                        params.song.value(), params.form.value(), params.form_seed.value(),
+                    );
                     ui.horizontal_top(|ui| {
                         let hz = params.humanize.value() * 100.0;
                         pixel_knob(ui, setter, "HUMANIZE", &params.humanize, &format!(
@@ -1438,112 +1549,44 @@ pub fn create(
                         ));
                         ui.add_space(4.0);
 
-                        // In song mode (a SONG or a generated FORM) the
-                        // arrangement string owns length and fills; BARS and
-                        // FILL go dead. METER stays live as the home meter
-                        // (and on Auto, a form may turn meters).
-                        let form_on = params.form.value() > 0;
-                        let song_off = !form_on && params::song_str(params.song.value()).is_empty();
-                        ui.add_enabled_ui(song_off, |ui| {
-                            let db = stepper(
-                                ui, "BARS", &params.bars.value().to_string(), 32.0,
-                                &format!("loop length: {} bars (1 to 16). FILL can stretch the loop \
-                                          to hold its cycle; it plays {loop_bars} now", params.bars.value()),
-                                &format!("the song or form sets the length ({loop_bars} bars now)"),
-                            );
-                            if db != 0 {
-                                let next = (params.bars.value() + db).clamp(1, 16);
-                                setter.begin_set_parameter(&params.bars);
-                                setter.set_parameter(&params.bars, next);
-                                setter.end_set_parameter(&params.bars);
-                            }
-                        });
-
+                        // On Auto, a generated song may turn meters; a forced
+                        // METER holds all of it.
+                        let generated = matches!(part, Part::Generated(..));
                         let meter_hint = if params.meter.value() == 0 {
                             format!("Auto: follows the host's time signature{}. ◀ ▶ forces a meter",
-                                if form_on { ", and a form may turn sections into the style's other meters" } else { "" })
+                                if generated { ", and a generated song may turn sections into the \
+                                    style's other meters" } else { "" })
                         } else {
                             format!("forced {}: plays it whatever the host says{}. ◀ ▶ back to Auto",
-                                params.meter, if form_on { ", and holds the whole form" } else { "" })
+                                params.meter, if generated { ", and holds the whole song" } else { "" })
                         };
-                        let dm = stepper(ui, "METER", &params.meter.to_string(), 40.0, &meter_hint, "");
+                        let dm = stepper(ui, "METER", &params.meter.to_string(), 40.0, &meter_hint);
                         if dm != 0 {
                             step_int(setter, &params.meter, params.meter.value(), dm, params::METERS.len() as i32);
                         }
+                        ui.add_space(16.0);
 
-                        ui.add_enabled_ui(song_off, |ui| {
-                            let every = params::fill_of(params.fill.value());
-                            let fill_hint = if every == 0 {
-                                "no fills. ◀ ▶ for a fill every 8, 4 or 2 bars".to_string()
-                            } else {
-                                format!("a fill closes every {every} bars. The loop plays {loop_bars} \
-                                         bars so the cycle fits")
-                            };
-                            let df = stepper(ui, "FILL", &params.fill.to_string(), 56.0, &fill_hint,
-                                "the song or form places its own fills");
-                            if df != 0 {
-                                step_int(setter, &params.fill, params.fill.value(), df, params::FILLS.len() as i32);
-                            }
-                        });
-                    });
-
-                    ui.add_space(4.0);
-
-                    // SONG, FORM + its dice, DICE hero, SAVE, last save result.
-                    ui.horizontal(|ui| {
-                        // A generated FORM overrides SONG: grey SONG out
-                        // rather than let it look like it is playing.
-                        let form_on = params.form.value() > 0;
-                        ui.add_enabled_ui(!form_on, |ui| {
-                            let song_hint = match params::song_str(params.song.value()) {
-                                "" => "Off: a loop. ◀ ▶ picks a song form: 9 built in, plus yours in \
-                                       ~/.config/drumgen/songs.txt (restart the DAW to reload)".to_string(),
-                                arr => format!("{}: {arr}", params.song),
-                            };
-                            let ds = stepper(
-                                ui, "SONG", &params.song.to_string(), 80.0, &song_hint,
-                                "FORM is on and overrides SONG. Set FORM to Off to use songs",
-                            );
-                            if ds != 0 {
-                                step_int(setter, &params.song, params.song.value(), ds, params::n_songs() as i32);
-                            }
-                        });
-                        ui.add_space(8.0);
-                        let form_hint = if form_on {
-                            format!("{}: {}. FORM SEED rolls a new one; overrides SONG",
-                                params.form, params::form_about(params.form.value()))
-                        } else {
-                            "Off. ◀ ▶ picks a shape and generates a song form from it, rolled \
-                             with FORM SEED. Overrides SONG".to_string()
-                        };
-                        let dform = stepper(ui, "FORM", &params.form.to_string(), 72.0, &form_hint, "");
-                        if dform != 0 {
-                            step_int(setter, &params.form, params.form.value(), dform, params::FORM_SHAPES.len() as i32);
-                        }
-                        ui.add_enabled_ui(form_on, |ui| {
-                            form_seed_box(
-                                ui, setter, &params.form_seed, &params.form.to_string(),
-                                &mut ui_state.form_seed_acc,
-                            );
-                        });
-                        let dice = ui
+                        let seed = params.seed.value();
+                        let new_beat = ui
                             .add_sized(
-                                [80.0, 40.0],
-                                egui::Button::new(egui::RichText::new("DICE").color(BG)).fill(ACCENT_A),
+                                [96.0, 40.0],
+                                egui::Button::new(egui::RichText::new("NEW BEAT").color(BG)).fill(ACCENT_A),
                             )
                             .on_hover_text(tip(format!(
-                                "roll new notes (seed {:04} now). The style, song and form stay; \
-                                 FORM SEED rolls the form",
-                                params.seed.value()
+                                "roll new notes (seed {seed:04} now). The style and the song stay"
                             )));
-                        if dice.clicked() {
-                            let next = params::dice_roll(params.seed.value());
-                            setter.begin_set_parameter(&params.seed);
-                            setter.set_parameter(&params.seed, next);
-                            setter.end_set_parameter(&params.seed);
+                        if new_beat.clicked() {
+                            set_int(setter, &params.seed, params::dice_roll(seed));
+                        }
+                        let previous = ui.add_sized([80.0, 40.0], egui::Button::new("PREVIOUS"));
+                        if previous
+                            .on_hover_text(tip("back to the beat before this one. Every click goes one further back"))
+                            .clicked()
+                        {
+                            set_int(setter, &params.seed, params::dice_unroll(seed));
                         }
                         seed_drag(ui, setter, &params.seed, &mut ui_state.seed_acc);
-                        let save = ui.button("SAVE .MID").on_hover_text(tip(format!(
+                        let save = ui.add_sized([88.0, 40.0], egui::Button::new("SAVE .MID")).on_hover_text(tip(format!(
                             "write these {loop_bars} bars to ~/drumgen_output, named after the style, \
                              seed and song. An on_save hook also renders a score (NOTATION.md)"
                         )));
@@ -1562,11 +1605,16 @@ pub fn create(
                         }
                     });
 
+                    // A pad that plays is not what the knobs describe, so its
+                    // length must not be shown as theirs.
+                    let plays = (bank_active < 0).then_some(loop_bars);
+                    part_row(ui, setter, &params, part, &mut ui_state.last_song, plays);
+
                     ui.add_space(4.0);
 
-                    // The bank: 16 pads, stored sounds, triggered live.
+                    // The bank: 16 pads, kept sounds, triggered live.
                     let blink_on = (ui.input(|i| i.time) * 4.0) as i64 % 2 == 0;
-                    bank_row(ui, &params, &mut ui_state.store_armed, blink_on, &mut ui_state.save_msg);
+                    bank_row(ui, &params, blink_on, &mut ui_state.save_msg);
 
                     // The ? overlay sits under the pads, so the pads it
                     // explains stay in view while it is open.

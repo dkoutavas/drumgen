@@ -52,7 +52,7 @@ pub struct SlotSnapshot {
     #[serde(default)]
     pub form: i32,
     /// The form shape's KEY ("" = Off): what the slot means. Shapes are built
-    /// in, but a key survives a reordered stepper where an index would not.
+    /// in, but a key survives a reordered table where an index would not.
     #[serde(default)]
     pub form_name: String,
     /// FORM SEED. With the shape, it regenerates the identical form.
@@ -481,7 +481,7 @@ pub fn normalize_host_meter(n: i32, d: i32) -> (i32, i32) {
     }
 }
 
-/// What a STORE click captures: the pad that is PLAYING if one is, otherwise
+/// What a click on an empty pad keeps: the pad that is PLAYING if one is, otherwise
 /// the knobs. In bank mode the bank is an overlay and the knobs are not what
 /// the user hears, so storing them would capture a sound that is not playing
 /// (and the pad's own header says "PAD n"). A knob tweak exits bank mode, which
@@ -512,10 +512,10 @@ pub fn fill_label(index: i32) -> String {
     }
 }
 
-/// Generated-form shapes: (stepper label, shape key in builtin.json `forms`,
-/// what it does, for the FORM hover text). Index 0 = Off. Pinned to the
+/// Generated-form shapes: (layout label, shape key in builtin.json `forms`,
+/// what it does, for the layout's hover text). Index 0 = Off. Pinned to the
 /// library's `forms` list (the Python `arrangement_gen.FORMS`) by a test, so
-/// the stepper and the templates can never disagree.
+/// the editor and the templates can never disagree.
 pub const FORM_SHAPES: [(&str, &str, &str); 7] = [
     ("Off", "", ""),
     ("Verse/Chor", "verse_chorus", "intro, two verse/chorus rounds, sometimes a bridge and a last chorus, outro"),
@@ -525,11 +525,6 @@ pub const FORM_SHAPES: [(&str, &str, &str); 7] = [
     ("Maze", "maze", "a run of short, odd-length sections with fills between and meter turns"),
     ("Slow Burn", "slow_burn", "a long rise to a peak that never comes: it holds its breath and fades"),
 ];
-
-/// What a FORM index does, in words ("" for Off or out of range).
-pub fn form_about(index: i32) -> &'static str {
-    FORM_SHAPES.get(index as usize).map(|f| f.2).unwrap_or("")
-}
 
 /// Shape key for a FORM index ("" = Off or out of range).
 pub fn form_key(index: i32) -> &'static str {
@@ -548,36 +543,38 @@ fn form_label(index: i32) -> String {
     FORM_SHAPES.get(index as usize).map(|f| f.0).unwrap_or("Off").to_string()
 }
 
-/// Song structure presets: (stepper label, arrangement string). Index 0 = Off
-/// (loop mode). Strings use the engine's section vocabulary and were verified
+/// Song structure presets: (label, arrangement string, layout). The layout is a
+/// FORM_SHAPES key: the editor files each song next to the generated forms of
+/// the same shape (the grouping is docs/generated-arrangements.md's). Index 0 =
+/// Off (loop mode). The order is the SONG param's, so only ever append. Strings use the engine's section vocabulary and were verified
 /// against SECTION_PREFERENCES + the style pools (see the Song Mode design).
 /// Forms use `fill` sections and per-section meters (`@N/M`) where the record
 /// they come from does.
-pub const SONGS: [(&str, &str); 10] = [
-    ("Off", ""),
+pub const SONGS: [(&str, &str, &str); 10] = [
+    ("Off", "", ""),
     // 20 bars — the workhorse Fugazi/ATDI verse-chorus skeleton.
-    ("Verse/Chor", "2:intro 4:verse 3:chorus 1:fill 4:verse 4:chorus 2:outro"),
+    ("Verse/Chor", "2:intro 4:verse 3:chorus 1:fill 4:verse 4:chorus 2:outro", "verse_chorus"),
     // 16 bars — Daitro/City of Caterpillar: 8-bar crescendo (matches the
     // 8-bar build cells) erupting into blast, heavy landing.
-    ("Skramz Arc", "2:intro 8:build 1:fill 4:blast 1:breakdown"),
+    ("Skramz Arc", "2:intro 8:build 1:fill 4:blast 1:breakdown", "arc"),
     // 16 bars — Orchid/pg.99 start-stop stabs; silences are real dead air.
-    ("Stop/Go", "2:blast 1:silence 2:blast 1:silence 2:blast 1:silence 4:breakdown 3:chorus"),
+    ("Stop/Go", "2:blast 1:silence 2:blast 1:silence 2:blast 1:silence 4:breakdown 3:chorus", "stop_go"),
     // 20 bars — Saetia quiet-loud-quiet: fragile passage, eruption, a held
     // silence (the gasp), fragile again, full blast, decay.
-    ("Quiet/Loud", "4:atmospheric 4:drive 1:silence 4:atmospheric 4:blast 3:outro"),
+    ("Quiet/Loud", "4:atmospheric 4:drive 1:silence 4:atmospheric 4:blast 3:outro", "quiet_loud"),
     // 16 bars — Orchid eruption form: uneasy calm punched apart by silences
     // and blast bursts, a halftime weight in the middle.
-    ("Eruption", "2:atmospheric 1:silence 3:blast 2:breakdown 4:blast 1:silence 3:blast"),
+    ("Eruption", "2:atmospheric 1:silence 3:blast 2:breakdown 4:blast 1:silence 3:blast", "stop_go"),
     // 32 bars — Envy post-rock scale-build: long build, 6/8 lift, blast wall,
     // long comedown. Pair with styles that have 6/8 cells (fugazi, posthardcore).
-    ("Post-Rock", "4:intro 8:build 4:drive@6/8 1:fill 7:blast 4:atmospheric 4:outro"),
+    ("Post-Rock", "4:intro 8:build 4:drive@6/8 1:fill 7:blast 4:atmospheric 4:outro", "arc"),
     // 24 bars — black-metal blast-forward with a 7/8 tremolo passage.
-    ("Blast Fwd", "2:intro 7:blast 1:fill 4:drive@7/8 8:blast 2:breakdown"),
+    ("Blast Fwd", "2:intro 7:blast 1:fill 4:drive@7/8 8:blast 2:breakdown", "maze"),
     // 24 bars — Lord Snow logic: twinkle/burst alternation through a maze of
     // short sections, meters flipping under your feet, stops as punctuation.
-    ("Labyrinth", "2:intro 3:verse@7/8 1:fill 2:blast 3:verse@7/8 4:build 1:fill 4:blast 2:breakdown 2:outro"),
+    ("Labyrinth", "2:intro 3:verse@7/8 1:fill 2:blast 3:verse@7/8 4:build 1:fill 4:blast 2:breakdown 2:outro", "maze"),
     // 14 bars — Ampere: the whole song is the climax; in and out in a minute.
-    ("Ampere", "1:intro 3:blast 1:silence 2:blast 2:breakdown 1:fill 3:blast 1:outro"),
+    ("Ampere", "1:intro 3:blast 1:silence 2:blast 2:breakdown 1:fill 3:blast 1:outro", "stop_go"),
 ];
 
 // ── User song forms: ~/.config/drumgen/songs.txt ────────────────────────────
@@ -703,7 +700,7 @@ pub fn song_str(index: i32) -> &'static str {
     }
 }
 
-/// One DICE roll: a prime stride through the 0..10000 seed space.
+/// One NEW BEAT roll: a prime stride through the 0..10000 seed space.
 /// It is a dice, so it must FEEL like one — the old seed+1 read as a counter.
 /// Chosen over real randomness on purpose: no RNG state anywhere in the GUI,
 /// the same press-path from the same start forever (determinism is a feature),
@@ -720,6 +717,115 @@ pub fn song_str(index: i32) -> &'static str {
 /// visited once before the path repeats, and no seed maps to itself.
 pub fn dice_roll(seed: i32) -> i32 {
     (seed + 7919) % 10000
+}
+
+/// PREVIOUS: the roll before this one, the same stride backwards.
+pub fn dice_unroll(seed: i32) -> i32 {
+    (seed + 10000 - 7919) % 10000
+}
+
+/// The layout after the six shapes: the user's own songs.txt lines.
+pub const MINE: i32 = FORM_SHAPES.len() as i32;
+
+/// What the SONG, FORM and FORM SEED params choose together. The host keeps
+/// three params, because saved projects and automation need them; the editor
+/// shows one choice.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Part {
+    /// No song and no form: BARS and FILL shape a loop.
+    Loop,
+    /// A hand-written song, by SONG index.
+    Written(i32),
+    /// A generated song: FORM index and FORM SEED.
+    Generated(i32, i32),
+}
+
+impl Part {
+    /// FORM wins over SONG, as in the worker's `build_pattern`.
+    pub fn of(song: i32, form: i32, form_seed: i32) -> Self {
+        if form > 0 {
+            Part::Generated(form, form_seed)
+        } else if song_str(song).is_empty() {
+            Part::Loop
+        } else {
+            Part::Written(song)
+        }
+    }
+
+    /// The layout this part is filed under: a FORM index, or MINE. 0 = a loop.
+    pub fn layout(self) -> i32 {
+        match self {
+            Part::Loop => 0,
+            Part::Written(i) => SONGS.get(i as usize).map_or(MINE, |s| form_index(s.2)),
+            Part::Generated(form, _) => form,
+        }
+    }
+
+    /// The song's name: "Skramz Arc", or shape and number for a generated one.
+    pub fn label(self) -> String {
+        match self {
+            Part::Loop => "Loop".to_string(),
+            Part::Written(i) => song_label(i),
+            Part::Generated(form, seed) => format!("{} {seed:04}", form_label(form)),
+        }
+    }
+
+    /// Where a layout opens: its first hand-written song, or its first
+    /// generated one when it has none.
+    pub fn first(layout: i32) -> Self {
+        written_in(layout).next().map_or(Part::Generated(layout, 0), Part::Written)
+    }
+
+    /// The next song in the same layout: the hand-written ones in order, then
+    /// generated ones, which never run out. None = the last of your own songs.
+    pub fn next(self) -> Option<Self> {
+        match self {
+            Part::Loop => None,
+            Part::Written(i) => {
+                let layout = self.layout();
+                written_in(layout)
+                    .find(|&s| s > i)
+                    .map(Part::Written)
+                    .or((layout != MINE).then_some(Part::Generated(layout, 0)))
+            }
+            Part::Generated(form, seed) => Some(Part::Generated(form, dice_roll(seed))),
+        }
+    }
+
+    /// `next`, backwards. Generated songs start at form seed 0, so from there
+    /// the way back leads to the hand-written ones.
+    pub fn previous(self) -> Option<Self> {
+        match self {
+            Part::Loop => None,
+            Part::Written(i) => {
+                written_in(self.layout()).take_while(|&s| s < i).last().map(Part::Written)
+            }
+            Part::Generated(form, 0) => written_in(form).last().map(Part::Written),
+            Part::Generated(form, seed) => Some(Part::Generated(form, dice_unroll(seed))),
+        }
+    }
+}
+
+/// The layouts to offer: the six shapes, and Mine if songs.txt holds a song.
+pub fn layouts() -> impl Iterator<Item = i32> {
+    (1..=MINE).filter(|&l| l != MINE || !user_songs().is_empty())
+}
+
+pub fn layout_label(layout: i32) -> String {
+    if layout == MINE { "Mine".to_string() } else { form_label(layout) }
+}
+
+/// What a layout does, in words.
+pub fn layout_about(layout: i32) -> &'static str {
+    match FORM_SHAPES.get(layout as usize) {
+        Some(shape) => shape.2,
+        None => "your own songs, from ~/.config/drumgen/songs.txt (restart the DAW to reload)",
+    }
+}
+
+/// SONG indices of the hand-written songs in a layout, in table order.
+fn written_in(layout: i32) -> impl Iterator<Item = i32> {
+    (1..n_songs() as i32).filter(move |&i| Part::Written(i).layout() == layout)
 }
 
 /// The name a snapshot stores for a SONG index ("" = Off).
@@ -1052,9 +1158,59 @@ mod tests {
         }
     }
 
+    /// Every built-in song names a real layout, so none is lost in the editor.
+    #[test]
+    fn every_builtin_song_has_a_layout() {
+        for (i, (name, _, key)) in SONGS.iter().enumerate().skip(1) {
+            assert!(form_index(key) > 0, "{name} names no layout: {key:?}");
+            assert_eq!(Part::Written(i as i32).layout(), form_index(key));
+        }
+        // A songs.txt line sits past the built-in table: it is filed under Mine.
+        assert_eq!(Part::Written(SONGS.len() as i32).layout(), MINE);
+    }
+
+    /// Walking a layout with the arrows reaches every hand-written song once,
+    /// then generated ones, and the way back is the same way.
+    #[test]
+    fn the_arrows_walk_a_layout_there_and_back() {
+        let mut met = Vec::new();
+        for layout in 1..MINE {
+            let mut walk = vec![Part::first(layout)];
+            for _ in 0..6 {
+                walk.push(walk.last().unwrap().next().expect("a shape never runs out"));
+            }
+            assert!(walk.iter().all(|p| p.layout() == layout), "{walk:?}");
+            assert_eq!(walk[0].previous(), None, "the first one has nothing before it");
+            for pair in walk.windows(2) {
+                assert_eq!(pair[1].previous(), Some(pair[0]), "{walk:?}");
+            }
+            met.extend(walk.iter().filter_map(|p| match p {
+                Part::Written(i) => Some(*i),
+                _ => None,
+            }));
+        }
+        met.sort_unstable();
+        assert_eq!(met, (1..SONGS.len() as i32).collect::<Vec<_>>());
+        // Slow Burn has no hand-written song and opens on a generated one.
+        assert_eq!(Part::first(form_index("slow_burn")), Part::Generated(form_index("slow_burn"), 0));
+    }
+
+    /// The editor must name the same source the worker builds from.
+    #[test]
+    fn a_form_wins_over_a_song_and_off_is_a_loop() {
+        assert_eq!(Part::of(0, 0, 42), Part::Loop);
+        assert_eq!(Part::of(3, 0, 42), Part::Written(3));
+        assert_eq!(Part::of(3, 2, 42), Part::Generated(2, 42));
+        // The SONG param's range ends one past the last song.
+        assert_eq!(Part::of(n_songs() as i32, 0, 0), Part::Loop);
+        for seed in [0, 1, 2080, 2081, 7919, 9999] {
+            assert_eq!(dice_unroll(dice_roll(seed)), seed);
+        }
+    }
+
     #[test]
     fn every_builtin_song_passes_the_strict_validator() {
-        for (name, arr) in SONGS.iter().skip(1) {
+        for (name, arr, _) in SONGS.iter().skip(1) {
             assert!(valid_arrangement(arr), "builtin preset {} failed validation", name);
         }
     }
@@ -1173,7 +1329,7 @@ mod tests {
         assert_eq!(store_source(99, &slots, || snap("knobs", 1)).style_name, "knobs");
     }
 
-    /// The FORM stepper and the templates in builtin.json are two lists that
+    /// The editor's layouts and the templates in builtin.json are two lists that
     /// must name the same shapes in the same order.
     #[test]
     fn form_shapes_match_the_library() {

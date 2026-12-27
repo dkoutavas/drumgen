@@ -1503,7 +1503,7 @@ mod tests {
         let styles = gen.style_names();
         let bank = params::BankShared::new(styles.clone());
 
-        // What the GUI does on STORE.
+        // What the GUI does when an empty pad is clicked.
         bank.lock().slots[0] = Some(params::SlotSnapshot {
             style_name: styles[0].clone(),
             style_index: 0,
