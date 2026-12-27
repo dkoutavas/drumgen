@@ -990,7 +990,13 @@ impl DrumgenParams {
             form: IntParam::new("Form", 0, IntRange::Linear { min: 0, max: (FORM_SHAPES.len() - 1) as i32 })
                 .with_value_to_string(Arc::new(form_label)),
 
-            form_seed: IntParam::new("Form Seed", 0, IntRange::Linear { min: 0, max: 9999 }),
+            // Not automatable: the pickers are clicked, and a host in automation
+            // write mode records every click as a lane that later overrides the
+            // editor. FORM SEED goes first as a trial. In VST3 a click reaches the
+            // engine only if the host sends it back, and it is not known yet
+            // whether Bitwig does that for a non-automatable parameter.
+            form_seed: IntParam::new("Form Seed", 0, IntRange::Linear { min: 0, max: 9999 })
+                .non_automatable(),
 
             editor_state: EguiState::from_size(EDITOR_WIDTH, EDITOR_HEIGHT),
 

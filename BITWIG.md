@@ -109,6 +109,12 @@ line, ready to paste and edit.
 In Bitwig's device panel and automation the choice is still three parameters:
 Song, Form and Form Seed. Form overrides Song, and both at Off is a loop.
 
+If a knob jumps to an old value each time you press play, the track has
+recorded automation. When Bitwig's automation write is on, a click in the
+plugin becomes a lane, and that lane wins at every play. Show the track's
+automation lanes and delete the ones for drumgen. Form Seed can no longer be
+automated. It is a trial before the other pickers follow (see PROJECT.md).
+
 ## 3b. The pattern bank: switching grooves while it plays
 
 Sixteen pads sit in the bank row under the knobs. Hovering a

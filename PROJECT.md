@@ -345,6 +345,14 @@ headless standalone build only):
 - Keep by clicking an empty pad: does a stray click in a jam bother you?
 - The timeline: can you read the countdown from where you stand with the
   guitar? Do you miss the four-bar strip or the `?` panel?
+- FORM SEED is `.non_automatable()` as a trial. nih-plug's VST3 wrapper changes
+  a param during audio only when the host sends the edit back, and nobody has
+  seen yet whether Bitwig does that for a non-automatable one. The session log
+  answers it: `form=N:SEED` must move in a session where ▶ steps through
+  generated songs. If it moves, do the same for the other seven pickers
+  (style, seed, song, form, meter, bars, fill). If it does not, remove the
+  flag. The reason for the flag: `test drumgen` replayed recorded Seed, Meter
+  and Song lanes at every play for months, and it looked like a plugin bug.
 
 From 2026-10-12 (renders were sent with listening sheets; regenerate them
 with the scripts in §6):
