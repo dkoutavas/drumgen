@@ -6,6 +6,7 @@ Status: built on 2026-12-27, all five steps. The text below is the plan as it wa
 - `lord_snow` and `kidcrash` have their own quiet cells in 4/4 and 3/4, in place of `feedback_wash_outro_4_4` and `euro_bell_intro_4_4`.
 - `lord_snow` has its own loud chorus, `lord_snow_crash_drive_4_4`. Before, a verse and a chorus could be the same groove.
 - brainsnares has a step that finds quiet passages, `quiet_parts.py`.
+- Other commits came after the quiet loans. To remove one loan, delete its line in `SECTION_LOANS`.
 
 `SECTION_LOANS` in `cell_library.py` is the current table.
 

@@ -80,14 +80,18 @@ The author's ear is the training signal, applied at authoring time.
 
 ## 4. Where it stands (2026-12-27)
 
-The work of 2026-12-27 sits on `plugin-hardening`, ahead of `main`:
-the simpler editor (one LOOP / SONG switch, pads you edit in place, one
+The work of 2026-12-27 is on `plugin-hardening`, in
+[PR #3](https://github.com/dkoutavas/drumgen/pull/3), open and not merged. It
+holds the simpler editor (one LOOP / SONG switch, pads you edit in place, one
 timeline), PEAK for a blast section that does not blast, looser blasts,
 borrowed quiet cells for songs (`docs/label-and-style-review.md`), and the
 first quiet cells measured on records with brainsnares. SAVE JAM starts with
-the loop you started on, and Lord Snow has its own loud chorus. The author used
-the new editor in Bitwig and heard a Lord Snow song with the 4/4 quiet cell. §8
-lists what is still unheard.
+the loop you started on, and Lord Snow has its own loud chorus.
+
+The author used the new editor in Bitwig and liked a Lord Snow song with the
+4/4 quiet cell. The final build ran in Bitwig for four minutes on the same
+evening, with Lord Snow songs and no pads. The session log shows no error. §8
+lists what is still open.
 
 The goal of the next sessions is to jam a Kidcrash or Lord Snow song: one loop,
 a quiet part, a heavy part and a break on four pads (`BITWIG.md`), both hands on
@@ -101,10 +105,10 @@ listening pass (the final dice commit was waived onto the tag on his call,
 covered by the permutation + audibility tests). CI builds Linux / Windows /
 macOS artifacts and cuts the GitHub Release from a tag.
 
-`main` has since taken `plugin-hardening` (the 2026-08-01 session below), the
-2026-10-02 review pass, and the 2026-10-12 no-DAW session ([PR #1](https://github.com/dkoutavas/drumgen/pull/1), merged after
-green CI on all three platforms). Much of that is still unheard (§8); v0.3.0
-gets tagged after the listen.
+`main` stands at the 2026-10-12 no-DAW session ([PR #1](https://github.com/dkoutavas/drumgen/pull/1)
+and PR #2, merged after green CI on all three platforms). It also holds the
+2026-10-02 review pass and the first part of the 2026-08-01 session below. Much
+of that is still unheard (§8).
 
 On 2026-10-18 the author's ears signed off the 2026-08-01 build's loop-wrap
 fix in Bitwig (drums held through a loop region wrapping a pad switch), and
@@ -143,8 +147,8 @@ also play a quiet and a loud one since 2026-12-27); widen it as more Lord Snow m
 
 Scale: 126 cells (37 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
-forms plus unlimited user forms plus 6 generated-form shapes, ~12,200 lines of
-Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,400 of
+forms plus unlimited user forms plus 6 generated-form shapes, ~12,400 lines of
+Rust (plugin + engine), ~5,800 lines of Python engine/tools plus 4,400 of
 cells, 555 Python + 196 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
@@ -183,7 +187,8 @@ after a project load, an unanswered pad build was never retried, a hit on a
 buffer seam could fire twice or never, SONG in a pad was an index into an
 editable file, and the step grid clamped at 24 columns. The cause of the 2 FAIL
 and 32 WARN `validate_midi --full` had been reporting while pytest read green
-was the first two; it is clean now and CI runs it.
+was the first two; it is clean now. CI runs the quick
+mode, `--full` is for a run by hand.
 
 ### Feature inventory
 
@@ -339,8 +344,43 @@ Use it for anything ambiguous or risky; it earns its cost.
 
 ## 8. Open threads
 
-Awaiting the author's ears. Tests are green and the data files are current,
-but none of this has been heard.
+### Next session
+
+1. Look for pads in use in `~/drumgen_output/drumgen.log`: `SWAP -> pad` lines
+   after a `TRANSPORT play` line. The log has no dates, and it holds old pad
+   switches. Count only sessions with a `JAM START` line, because older builds
+   never wrote one. Pad names after `GEN pad` show what each pad holds.
+2. If the author says that the three pads and SAVE JAM work, merge
+   [PR #3](https://github.com/dkoutavas/drumgen/pull/3). If something feels
+   wrong, correct it on `plugin-hardening` first.
+3. Do the work below on a new branch from `main` after the merge. Before the
+   merge, it makes PR #3 larger with work that nobody heard.
+4. If pads are in use, write one breakdown for Lord Snow and one for Kidcrash:
+   - Measure the loud, slow bars in the brainsnares data (`work/bars/`) or in
+     the mined cells with the tag `breakdown`, then write the cell by hand.
+   - Name the cell in `SECTION_LOANS` under `breakdown`, and not in a pool,
+     because a longer pool changes saved loops. 4/4 is enough to start.
+   - All songs of that style then play the new breakdown, also saved ones. This
+     is intended. Change the names in `test_the_three_parts_to_jam_on` with it.
+5. Correct three small code faults. They need no listening:
+   - `grid_cells` in `editor.rs` draws an early downbeat in the bar before
+     (item 5 of the 2026-08-01 queue). Look at it with `scripts/editor-shots.sh`.
+   - `midi_reader.py --retag` erases hand-made tags, for example `mined` and
+     band names. The place is `cmd_retag`, because the GUI also calls
+     `auto_tag_cell`. Add a test, then remove the warnings in `README.md` and
+     `CLAUDE.md`.
+   - `app.py` still detects WSL by `/mnt/c`. Use `is_wsl` in
+     `platform_paths.py`, and run `scripts/gui-smoke.py`.
+6. Ask the author for one decision: five cells change their HUMANIZE amount from
+   bar to bar (`humanize_per_bar`). The export drops that field, so the plugin
+   plays them with one even feel. A correction changes the feel of saved loops.
+
+Do not tag v0.3.0 as a part of the merge. A tag publishes a release, so it needs
+a yes from the author (item 6 of the 2026-08-01 queue).
+
+### Waiting for the author's ears
+
+Tests are green and the data files are current. Each entry says what was heard.
 
 From 2026-10-18 (the merge that brought the jam recorder across):
 
@@ -354,8 +394,8 @@ From 2026-10-18 (the merge that brought the jam recorder across):
   sound from bar 1 (the origin re-anchors to the timeline on start).
 - The drum-channel MIDI guard: notes on the drum channel must not fire pads.
 
-From 2026-12-27 (editor simplification, steps 1 to 4 of 5; seen in the
-headless standalone build only):
+From 2026-12-27 (editor simplification, steps 1 to 4 of 5; used in Bitwig since
+that day, these questions are open):
 
 - LOOP / SONG in Bitwig: is every hand-written song under the layout where you
   look for it? Does SONG after LOOP come back to the song you left?
@@ -386,7 +426,7 @@ with the scripts in §6):
 - Generated songs in Bitwig: ▶ past the hand-written ones, a pad that stores a form surviving a project reload, a host meter
   flip under Auto re-baking a form pad, and the `SONG` line in the log.
 - The four intro/outro sketch cells (`scripts/audition_cells.py`): keep,
-  rework or drop? Songs of 14 styles open and end on them since 2026-12-27, so
+  rework or drop? Songs of 14 plugin styles open and end on them since 2026-12-27, so
   normal use answers it. To drop one, change its line in `SECTION_LOANS`.
 - `lord_snow_slow_six_4_4` (2026-12-27): the quiet stretch of Shrine Of Azura
   (*Riften*), measured from the stems (one snare every six ride strokes, the
@@ -403,7 +443,7 @@ with the scripts in §6):
   place of `lord_snow_static_wall`, which the verse can pick too. Written by
   hand after 13 loud bars that Shrine Of Azura and Dark Cloud share: crash in
   eighths, snare on 2 and 4, kick in pairs, and one kick right after the snare
-  on 4. Not heard yet.
+  on 4. It played in Bitwig on 2026-12-27, and the author gave no verdict yet.
 - SAVE JAM from the first loop (2026-12-27): checked in the plugin window
   without a DAW (loop, heavy pad, quiet pad: three segments in the file). Not
   tried in Bitwig yet, and neither is a jam with the arranger loop on.
@@ -453,10 +493,9 @@ source says; one licence for the whole repo keeps the two consistent.
 
 The 2026-08-01 queue, in order:
 
-1. Does Bitwig apply the meter map on `.mid` import? SAVE .MID embeds every
-   time-signature change. Drag a song-mode take into the arranger and look
-   at the ruler. If Bitwig applies it, "slide the jam into the grid" is
-   already solved with zero code.
+1. ~~Does Bitwig apply the meter map on `.mid` import?~~ No, it drops the
+   time-signature changes. So SAVE JAM writes a `.txt` cue sheet with the
+   bars where you enter them into the ruler.
 2. ~~GUI help pass~~ built 2026-10-12: every control's hover names its state
    and what a click does (greyed-out ones say why), pad hovers name what the
    pad holds, and a `?` overlay explains build-then-jam with the pad colour
@@ -484,8 +523,9 @@ The 2026-08-01 queue, in order:
    The two-bar view draws a downbeat that lands a hair early as the last
    sixteenth of the bar before (`grid_cells`). Sections that push, such as a
    chorus, show it often. The notes are right.
-6. Tag v0.3.0 once the listen lists above are signed off and
-   `plugin-hardening` is merged into `main`: bump `plugin/Cargo.toml`
+6. Tag v0.3.0 after `plugin-hardening` is merged into `main` and the author
+   says yes. Open entries in the lists above do not block it if the author
+   accepts them: bump `plugin/Cargo.toml`
    from `0.3.0-dev` and tag (CI refuses a tag that disagrees with it).
 
 ### The vocabulary matrix (measured 2026-07-25, the live problem)
@@ -594,8 +634,8 @@ code, commits, and security notes) and ponytail (laziest working
 solution). Both are hook-enforced, honor them.
 
 His guitar context, for pairing suggestions: tuning B–G♯–C♯–F♯–B–D♯,
-mathy dissonant riffing, labyrinthine forms, currently in a fertile writing
-week and using the tool to write for a real band.
+mathy dissonant riffing, labyrinthine forms. He builds songs from loops first
+and gives the drums to a human drummer later.
 
 ---
 

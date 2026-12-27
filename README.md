@@ -52,12 +52,12 @@ On openSUSE install the `-devel` packages of the same libraries. Without them
 | LOOP | A groove that repeats: BARS sets its length, FILL puts a drum break on every 8th, 4th or 2nd bar |
 | SONG | A whole 12–40 bar song skeleton with section dynamics, stops and meter turns. Pick a layout (Verse/Chor, Arc, Stop/Go, Quiet/Loud, Maze, Slow Burn), then step through its songs with ◀ ▶: the 9 hand-written ones first, then generated ones that never run out. Your own songs (below) get a MINE layout. A generated song is named by layout and number, and gives the same song in the CLI (`--form arc --form-seed 7919`) |
 | NEW BEAT / PREVIOUS / SEED | Roll new notes for the loop or the song, or go back to the roll before. Same seed = same notes, forever; drag SEED to scrub |
-| KEEP: pads 1–16 | The pattern bank. Click an empty pad (the next one shows `+`) and it keeps what is playing: the pad that is playing, or the knobs when no pad is. Click a kept pad to switch to it on the next barline; MIDI notes 36–51 (C1 up in Bitwig's note names) trigger the same pads. Right-click clears. Pads persist with the project; patterns regenerate from their seeds |
+| KEEP: pads 1–16 | The pattern bank. Click an empty pad (the next one shows `+`) and it keeps what is playing: the pad that is playing, or the knobs when no pad is. Click a kept pad to switch to it on the next barline; MIDI notes 36–51 (C1 up in Bitwig's note names) trigger the same pads. Right-click clears. While a pad plays, the controls change that pad, and UNDO EDITS brings back the sound you kept. Pads persist with the project; patterns regenerate from their seeds |
 | HUMANIZE / SWING | Velocity variance, timing tendencies, flam, ghost clustering / triplet lean (0.50 = full triplet) |
 | METER | Auto follows the host's time signature live, or force 3/4 · 4/4 · 5/4 · 6/4 · 6/8 · 7/8 |
 | Timeline | A big countdown line (`CHORUS ▶ BLAST IN 2`), the whole part as one strip of coloured sections with a playhead, and below it the bar that plays now next to the one that comes next: so you can keep both hands on the guitar. A taller block is a louder hit. BLAST means that the drummer really blasts; in a style that does not, the same section says PEAK. While stopped, click the strip to look at any bar |
 | SAVE .MID | Writes the pattern to `~/drumgen_output/`: and renders a drum chart too, if you install the hook |
-| SAVE JAM | Stop the transport, then write what you just played as one `.mid` on one bar grid, from the loop that you started on to the last pad, plus a `.txt` cue sheet of its time signatures (Bitwig drops meter changes on import, so you type them into the ruler). It remembers the newest 64 pad switches |
+| SAVE JAM | Stop the transport, then write what you just played as one `.mid` on one bar grid, from the loop that you started on to the last pad, plus a `.txt` cue sheet of its time signatures (Bitwig drops meter changes on import, so you type them into the ruler). It holds the newest 64 entries: each start, pad switch, stop and exit from the pads is one |
 | Hover texts | Hover any control to see what it is set to and what a click does (a greyed-out one says why). Hover a section on the timeline to see which cell plays there |
 | Session log | The plugin writes one line per decision (triggers, switches, regenerations) to `~/drumgen_output/drumgen.log`, including every song or generated form as a ready `songs.txt` line. Attach it to a bug report, or watch it live with `tail -f` |
 
@@ -169,6 +169,7 @@ python drumgen.py --cell my_imported_cell --bars 4 --tempo 120
 
 # Maintenance
 python midi_reader.py --list | --stats | --validate | --retag | --dedup
+# CAUTION: copy user_cells/ before --retag. It erases tags that you added by hand.
 ```
 
 Imported cells land in `user_cells/` as JSON and auto-join style pools by tag.
