@@ -50,14 +50,14 @@ On openSUSE install the `-devel` packages of the same libraries. Without them
 |---|---|
 | STYLE | 30 genre pools: each produces a distinctly different beat. The button at the top right opens all of them, in six families |
 | LOOP | A groove that repeats: BARS sets its length, FILL puts a drum break on every 8th, 4th or 2nd bar |
-| SONG | A whole 14–40 bar song skeleton with section dynamics, stops and meter turns. Pick a layout (Verse/Chor, Arc, Stop/Go, Quiet/Loud, Maze, Slow Burn), then step through its songs with ◀ ▶: the 9 hand-written ones first, then generated ones that never run out. Your own songs (below) get a MINE layout. A generated song is named by layout and number, and gives the same song in the CLI (`--form arc --form-seed 7919`) |
+| SONG | A whole 12–40 bar song skeleton with section dynamics, stops and meter turns. Pick a layout (Verse/Chor, Arc, Stop/Go, Quiet/Loud, Maze, Slow Burn), then step through its songs with ◀ ▶: the 9 hand-written ones first, then generated ones that never run out. Your own songs (below) get a MINE layout. A generated song is named by layout and number, and gives the same song in the CLI (`--form arc --form-seed 7919`) |
 | NEW BEAT / PREVIOUS / SEED | Roll new notes for the loop or the song, or go back to the roll before. Same seed = same notes, forever; drag SEED to scrub |
 | KEEP: pads 1–16 | The pattern bank. Click an empty pad (the next one shows `+`) and it keeps what is playing: the pad that is playing, or the knobs when no pad is. Click a kept pad to switch to it on the next barline; MIDI notes 36–51 (C1 up in Bitwig's note names) trigger the same pads. Right-click clears. Pads persist with the project; patterns regenerate from their seeds |
 | HUMANIZE / SWING | Velocity variance, timing tendencies, flam, ghost clustering / triplet lean (0.50 = full triplet) |
 | METER | Auto follows the host's time signature live, or force 3/4 · 4/4 · 5/4 · 6/4 · 6/8 · 7/8 |
 | Timeline | A big countdown line (`CHORUS ▶ BLAST IN 2`), the whole part as one strip of coloured sections with a playhead, and below it the bar that plays now next to the one that comes next: so you can keep both hands on the guitar. A taller block is a louder hit. BLAST means that the drummer really blasts; in a style that does not, the same section says PEAK. While stopped, click the strip to look at any bar |
 | SAVE .MID | Writes the pattern to `~/drumgen_output/`: and renders a drum chart too, if you install the hook |
-| SAVE JAM | Stop the transport, then write the pads you just played as one `.mid` on one bar grid, plus a `.txt` cue sheet of its time signatures (Bitwig drops meter changes on import, so you type them into the ruler) |
+| SAVE JAM | Stop the transport, then write the pads you just played as one `.mid` on one bar grid, plus a `.txt` cue sheet of its time signatures (Bitwig drops meter changes on import, so you type them into the ruler). It remembers the newest 64 pad switches |
 | Hover texts | Hover any control to see what it is set to and what a click does (a greyed-out one says why). Hover a section on the timeline to see which cell plays there |
 | Session log | The plugin writes one line per decision (triggers, switches, regenerations) to `~/drumgen_output/drumgen.log`, including every song or generated form as a ready `songs.txt` line. Attach it to a bug report, or watch it live with `tail -f` |
 
@@ -71,7 +71,8 @@ My Maze | 2:atmospheric 3:verse@7/8 1:fill 2:blast 3:verse@7/8 4:build 1:fill 4:
 ```
 
 Sections: `intro build verse chorus drive blast breakdown atmospheric silence
-fill outro`. Meters via `@N/M`. A bad line is rejected whole and logged
+fill outro`. Meters via `@N/M`: /4 or /8, with 1 to 15 beats. A section has at
+most 32 bars, a song at most 64. A bad line is rejected whole and logged
 rather than silently played wrong.
 
 ### Charts for your drummer
@@ -183,7 +184,7 @@ python validate_midi.py                  # pipeline sanity across configs (--ful
 python export_cells.py                   # after ANY cell_library.py edit
 python export_cells.py --check           # is plugin/cells/builtin.json current?
 python export_golden.py --check          # is the cross-engine golden vector current?
-cd plugin && cargo test                  # 192 tests
+cd plugin && cargo test                  # 193 tests
 cd plugin && ./build-linux.sh            # build + install
 ```
 
@@ -199,7 +200,7 @@ scripts/editor-shots.sh /tmp/shots               # the plugin editor, screenshot
 ```
 
 CI (`.github/workflows/build-plugin.yml`) runs the Python suite and `cargo test`
-on pushes to `main` and on every pull request, builds Linux, Windows and macOS bundles, and
+on pushes to `main` and `plugin-hardening` and on every pull request, builds Linux, Windows and macOS bundles, and
 cuts a release from a `v*` tag, which must equal the version in
 `plugin/Cargo.toml`.
 

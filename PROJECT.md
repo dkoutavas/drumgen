@@ -78,7 +78,15 @@ A change like that must spare loops where it can, and say so.)
 Taste is data. The cell library is a curated vocabulary rather than a dataset.
 The author's ear is the training signal, applied at authoring time.
 
-## 4. Where it stands (2026-10-18)
+## 4. Where it stands (2026-12-27)
+
+The work of 2026-12-27 sits on `plugin-hardening`, ahead of `main`:
+the simpler editor (one LOOP / SONG switch, pads you edit in place, one
+timeline), PEAK for a blast section that does not blast, looser blasts,
+borrowed quiet cells for songs (`docs/label-and-style-review.md`), and the
+first quiet cells measured on records with brainsnares. The author used the
+new editor in Bitwig and heard a Lord Snow song with the 4/4 quiet cell. §8
+lists what is still unheard.
 
 The last tag is v0.2.0 (2026-07-26): the hardening batch, the vocabulary
 work, kidcrash/lord_snow, and the dice roll, merged after the author's
@@ -123,13 +131,13 @@ arcs work, zona grooves after a phrasing rework, the kidcrash style is
 "awesome" (the mined-to-authored pipeline works), pad switching lands on the
 barline both directions, and a generated `atdi` take rendered to a correct
 PDF drum chart — the notation chain is proven end-to-end. lord_snow reads as
-"pretty confined": three cells don't span Erik Anderson's range yet; widen
-it as more Lord Snow material gets mined.
+"pretty confined": three cells don't span Erik Anderson's range yet (songs
+also play a quiet one since 2026-12-27); widen it as more Lord Snow material gets mined.
 
 Scale: 125 cells (36 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
-forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
-Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
+forms plus unlimited user forms plus 6 generated-form shapes, ~12,200 lines of
+Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,400 of
 cells, 544 Python + 193 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
@@ -239,7 +247,7 @@ python validate_midi.py                      # pipeline sanity
 python export_cells.py                       # after ANY cell_library.py edit
 
 # Rust side
-cd plugin && cargo test                      # 160 tests
+cd plugin && cargo test                      # 193 tests
 ./build-linux.sh                             # → ~/.vst3 + ~/.clap
 
 # Then: restart Bitwig (a loaded .so stays in memory), re-add the device.
@@ -456,8 +464,8 @@ The 2026-08-01 queue, in order:
    2026-12-27: the controls edit the playing pad, UNDO EDITS goes back. SAVE JAM
    exports each pad as it is at that moment, so an edit in mid-jam changes that
    pad in the whole export. If that matters, the ring must store patterns.
-6. Tag v0.3.0 once the listen lists above are signed off (`plugin-hardening`
-   and the 2026-10-12 work are already on `main`): bump `plugin/Cargo.toml`
+6. Tag v0.3.0 once the listen lists above are signed off and
+   `plugin-hardening` is merged into `main`: bump `plugin/Cargo.toml`
    from `0.3.0-dev` and tag (CI refuses a tag that disagrees with it).
 
 ### The vocabulary matrix (measured 2026-07-25, the live problem)
@@ -498,8 +506,8 @@ The table above is the pools alone. A cell written for one style still beats a
 shared one: write it, add it to the pool, remove the loan.
 
 Blast is settled: 12 styles blast in every meter (four of them through a loan,
-see `SECTION_LOANS`), and 18 do not and say PEAK. Intro and outro have loans, but four to
-five styles share each one: sparse, deconstructing material of their own is
+see `SECTION_LOANS`), and 18 do not and say PEAK. Intro and outro have loans, but two to
+five styles share each borrowed one: sparse, deconstructing material of their own is
 still the honest next target.
 
 Two cheap fixes were measured and rejected — do not re-propose them:
@@ -573,5 +581,6 @@ week and using the tool to write for a real band.
 
 *Documentation map: `README.md` (install + usage), `CLAUDE.md` (repo
 conventions, commands, architecture detail), `BITWIG.md` (wiring, recording,
-yabridge), `NOTATION.md` (drummer handoff), `docs/generated-arrangements.md` (song forms: design and decisions, built), `styles/drumgen-style-dna.md`
+yabridge), `NOTATION.md` (drummer handoff), `docs/generated-arrangements.md` (song forms: design and decisions, built),
+`docs/label-and-style-review.md` (labels, loans and blasts: the reasons, built), `styles/drumgen-style-dna.md`
 (genre rhythmic vocabulary reference).*

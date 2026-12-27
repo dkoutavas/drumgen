@@ -1,5 +1,13 @@
 # Review of labels and styles
 
+Status: built on 2026-12-27, all five steps. The text below is the plan as it was. These parts changed later on the same day:
+
+- A loan can name one cell per meter. The cell whose bar is as long as the bar of the section plays, or else the first one.
+- `lord_snow` and `kidcrash` have their own quiet cells in 4/4 and 3/4, in place of `feedback_wash_outro_4_4` and `euro_bell_intro_4_4`.
+- brainsnares has a step that finds quiet passages, `quiet_parts.py`.
+
+`SECTION_LOANS` in `cell_library.py` is the current table.
+
 drumgen writes drum parts for heavy music, as a plugin for a music program (Bitwig) and as a command-line tool. Its author, who is also its main user, reported two faults. Many sections with the label BLAST do not blast, and the true blasts sound stiff. This review also asks where styles lack patterns, and if existing patterns can fill those gaps. They can, for each intro, build, atmospheric section and outro.
 
 ## How drumgen works

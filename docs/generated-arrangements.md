@@ -12,7 +12,7 @@ Update 2026-12-27: the params below are unchanged, but the editor no longer
 shows SONG, FORM and FORM SEED as three controls. SONG is one switch with six
 layouts, and each layout holds its hand-written songs and then its generated
 ones (`Part` in `plugin/src/params.rs`). Decision 1's second dice is the ▶
-arrow now.
+arrow now, and the note DICE is the button NEW BEAT.
 
 ## What it is
 
