@@ -5,6 +5,11 @@
 > exist, but the `shellac` style pool was removed; Polvo never had a pool; and
 > newer styles (zona, kidcrash, lord_snow, slint, unwound, atdi, preoccupations,
 > …) are not covered here. `python drumgen.py --list-cells` is the truth.
+>
+> Two instructions below are from an older format. There is no field
+> `timing_offset_ms`: a cell writes a late stroke as a small addition to `sub`
+> (`sub + 0.02` in `_liturgy_burst_beat`), and the humanizer does the rest. Cells
+> are Python functions in `cell_library.py`, not pattern JSON.
 
 ## How To Use This File
 

@@ -35,12 +35,21 @@ pub enum LogEvent {
     /// The queued pad took over at a bar boundary; `origin` is the absolute
     /// tick its bar 1 now sits on.
     Swap { slot: u8, origin: i64 },
+    /// The playing pad was clicked. That drops a queued pad if one waits, else
+    /// it ends bank mode.
+    Leave { slot: u8, unqueued: bool },
     /// Bank mode ended: a knob (humanize/swing) or a discrete param tweak.
     BankExit { knob: bool },
-    /// Slots marked for regeneration. cause: 0=store/clear/restore (epoch),
+    /// Slots marked for regeneration. cause: 0=store/edit/clear/restore,
     /// 1=tempo move, 2=host meter flip (Auto pads only), 3=plugin init,
     /// 4=a slot request got no answer (build panicked or delivery dropped).
     Dirty { mask: u16, cause: u8 },
+    /// A jam run was closed with an end marker. Without this an export that
+    /// silently fell back to a full pattern pass could not be told apart from
+    /// one that ran correctly. Not logged when no pad was playing (no run).
+    JamEnd { marker: u8, tick: i64 },
+    /// A jam started, with this pad or with the knobs (`params::JAM_KNOBS`).
+    JamOpen { slot: u8, tick: i64 },
 }
 
 /// Append-only session log at `~/drumgen_output/drumgen.log`. Worker-thread
@@ -52,6 +61,11 @@ struct LogSink {
 
 impl LogSink {
     fn new() -> Self {
+        // Tests spawn real workers; without this every `cargo test` run would
+        // splatter session-start lines into the user's live jam log.
+        if cfg!(test) {
+            return Self { file: None, start: Instant::now() };
+        }
         let path = crate::export::output_dir().join("drumgen.log");
         let file = (|| {
             std::fs::create_dir_all(crate::export::output_dir()).ok()?;
@@ -94,9 +108,22 @@ impl LogSink {
             LogEvent::Swap { slot, origin } => {
                 format!("SWAP -> pad{} (bar 1 anchored at tick {origin})", slot + 1)
             }
+            LogEvent::Leave { slot, unqueued } => format!(
+                "CLICK on playing pad{} — {}",
+                slot + 1,
+                if unqueued { "queued pad dropped" } else { "BANK EXIT, params drive playback again" }
+            ),
             LogEvent::BankExit { knob } => format!(
                 "BANK EXIT ({} tweak — params drive playback again)",
                 if knob { "knob" } else { "discrete" }
+            ),
+            LogEvent::JamEnd { marker, tick } => format!(
+                "JAM END ({}) at tick {tick} — recorded",
+                if marker == crate::params::JAM_END_STOP { "stop" } else { "bank exit" },
+            ),
+            LogEvent::JamOpen { slot, tick } => format!(
+                "JAM START with {} at tick {tick}",
+                if slot == crate::params::JAM_KNOBS { "the knobs".into() } else { format!("pad{}", slot + 1) },
             ),
             LogEvent::Dirty { mask, cause } => format!(
                 "DIRTY {:04X} ({})",
@@ -314,13 +341,20 @@ fn build_pattern(gen: &GenerationManager, req: &GenRequest) -> Option<Pattern> {
             let home = if req.meter == (0, 0) { (4, 4) } else { req.meter };
             // Pair each section with the cell that actually won it, so the
             // GUI reports what is PLAYING rather than what the form asked
-            // for (a style with no blast cell must not be labelled BLAST).
+            // for. 18 of the 30 styles have no blast: their loudest section is
+            // a "peak" on screen. The arrangement string keeps "blast", because
+            // that is the word songs.txt understands.
             let secs = crate::engine::assembler::parse_arrangement(&arr, home)
                 .into_iter()
                 .enumerate()
                 .map(|(i, sec)| {
                     let cell = res.section_cells.get(i).cloned().unwrap_or_default();
-                    (sec.section_type, sec.bars, cell)
+                    let label = if sec.section_type == "blast" && !gen.is_blast(&cell) {
+                        "peak".to_string()
+                    } else {
+                        sec.section_type
+                    };
+                    (label, sec.bars, cell)
                 })
                 .collect();
             (name, arr, secs)
@@ -544,6 +578,58 @@ mod tests {
         }
     }
 
+    /// The screen may say BLAST only over a blast, in every meter. The user saw
+    /// the label over cells that were no blast in 20 of 30 styles.
+    #[test]
+    fn blast_is_on_screen_only_for_the_styles_that_blast() {
+        let blasting = [
+            "black_metal", "blast", "city_of_caterpillar", "daitro", "deafheaven", "emoviolence",
+            "euro_screamo", "liturgy", "lord_snow", "raein", "screamo", "zona",
+        ];
+        let stop_go = crate::params::SONGS.iter().position(|s| s.0 == "Stop/Go").unwrap() as i32;
+        let gen = GenerationManager::new();
+        for style in 0..gen.num_styles() as i32 {
+            for meter in [(4, 4), (3, 4), (5, 4), (6, 4), (7, 8), (6, 8)] {
+                for seed in 0..5 {
+                    let r = GenRequest { style, meter, song: stop_go, ..req(seed) };
+                    let p = build_pattern(&gen, &r).expect("the song builds");
+                    let want = if blasting.contains(&p.style_name.as_str()) { "blast" } else { "peak" };
+                    let blasts: Vec<_> =
+                        p.sections.iter().filter(|s| s.0 == "blast" || s.0 == "peak").collect();
+                    assert_eq!(blasts.len(), 3, "Stop/Go has three blast sections");
+                    for (label, _, cell) in blasts {
+                        assert_eq!(label, want, "{} in {meter:?}: {cell}", p.style_name);
+                    }
+                    assert!(p.arrangement.contains(":blast"), "songs.txt knows no other word");
+                }
+            }
+        }
+    }
+
+    /// The loans reach the plugin: the table is data in builtin.json, and a
+    /// missing or misspelled entry would fall back to the pool without a word.
+    #[test]
+    fn a_song_opens_with_the_borrowed_cell() {
+        let gen = GenerationManager::new();
+        let style = gen.style_names().iter().position(|s| s == "fugazi").unwrap() as i32;
+        let r = GenRequest { style, song: 1, ..req(7) };
+        let p = build_pattern(&gen, &r).expect("the song builds");
+        assert_eq!(p.sections[0], ("intro".to_string(), 2, "dc_pulse_intro_4_4".to_string()));
+    }
+
+    #[test]
+    fn a_borrowed_cell_follows_the_meter() {
+        let gen = GenerationManager::new();
+        for band in ["lord_snow", "kidcrash"] {
+            let style = gen.style_names().iter().position(|s| s == band).unwrap() as i32;
+            for (meter, twin) in [((4, 4), "4_4"), ((3, 4), "3_4"), ((6, 8), "3_4"), ((5, 4), "4_4")] {
+                let r = GenRequest { style, song: 1, meter, ..req(7) };
+                let p = build_pattern(&gen, &r).expect("the song builds");
+                assert_eq!(p.sections[0].2, format!("{band}_slow_six_{twin}"), "{band} in {meter:?}");
+            }
+        }
+    }
+
     fn serve_once(worker: &GenWorker, seed: u64) -> Arc<Pattern> {
         assert!(worker.request(req(seed)), "request must be accepted on an empty queue");
         worker.recv_timeout(Duration::from_secs(5)).expect("worker delivers a pattern")
@@ -636,7 +722,7 @@ mod tests {
 
     #[test]
     fn a_stored_slot_sounds_exactly_like_what_was_stored() {
-        // STORE's whole promise: the pad plays back the sound that was captured,
+        // A kept pad's whole promise: the pad plays back the sound that was captured,
         // note for note. Both paths run build_pattern, so this pins that the
         // slot route never diverges (a different seed salt, a dropped param).
         let worker = GenWorker::spawn(GenerationManager::new());

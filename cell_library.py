@@ -571,7 +571,7 @@ def _lord_snow_blast_lift():
     ]
     return {
         "name": "lord_snow_blast_lift",
-        "tags": ["lord_snow", "emoviolence", "blast", "intense", "extreme"],
+        "tags": ["lord_snow", "emoviolence", "intense", "extreme"],
         "time_sig": (4, 4),
         "num_bars": 1,
         "humanize": 0.4,
@@ -3360,7 +3360,7 @@ def _prob_jazz_comp_4_4():
     ])
     return {
         "name": "prob_jazz_comp_4_4",
-        "tags": ["zona", "jazz", "comping", "verse", "build", "groove", "generative"],
+        "tags": ["zona", "jazz", "comping", "verse", "build", "groove", "generative", "groovy"],
         "type": "probability",
         "time_sig": (4, 4),
         "num_bars": 1,
@@ -3431,7 +3431,7 @@ def _zona_broken_4_4():
     ]
     return {
         "name": "zona_broken_4_4",
-        "tags": ["zona", "jazz", "broken", "angular", "drive", "generative"],
+        "tags": ["zona", "jazz", "broken", "angular", "drive", "generative", "groovy"],
         "type": "probability",
         "time_sig": (4, 4),
         "num_bars": 1,
@@ -3446,7 +3446,7 @@ def _euclid_zona_broken_4_4():
     snare wandering per seed, feather kick anchor. Deterministic vertigo."""
     return {
         "name": "euclid_zona_broken_4_4",
-        "tags": ["zona", "jazz", "broken", "polymeter", "hypnotic", "generative"],
+        "tags": ["zona", "jazz", "broken", "polymeter", "hypnotic", "generative", "groovy"],
         "type": "euclidean",
         "time_sig": (4, 4),
         "num_bars": 1,
@@ -3583,13 +3583,13 @@ def _zona_lift_6_8():
     }
 
 
-# ── Intro/outro sketches (2026-10-12): NOT in any pool until heard ───────────
+# ── Intro/outro sketches (2026-10-12): in no pool, songs borrow them ─────────
 # The 2026-10-12 matrix: intro and outro were coin flips in 14-15 of 30 plugin
 # pools, and those pools are the DC/post-hardcore family, the post-punk
 # family, raein/faraquet, and blast/dbeat/liturgy/lord_snow. One sketch per
 # family. They live in the library (so --cell and the renders can play them)
-# but join no STYLE_POOLS entry until the author has heard them: adding a cell
-# to a pool also re-maps which cell every seed picks in plugin loop mode.
+# but join no STYLE_POOLS entry: adding a cell to a pool re-maps which cell
+# every seed picks in plugin loop mode. Songs play them through SECTION_LOANS.
 # Tags score intro/outro/atmospheric (sparse, atmospheric, quiet) and avoid the
 # verse/chorus/blast/breakdown vocabulary so they never compete there.
 
@@ -3724,6 +3724,201 @@ def _feedback_wash_outro_4_4():
         "time_sig": (4, 4),
         "num_bars": 1,
         "humanize": 0.4,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
+def _lord_snow_slow_six_4_4():
+    """Lord Snow quiet: one kick, one snare three beats later, then air. The
+    cycle is six beats long, so over 4/4 it needs three bars to come home and
+    the snare lands on 4, then on 2. The six-beat pulse was measured on the
+    quiet stretch of Shrine Of Azura (Riften); the answers, the ghosts and
+    the way out are written here.
+
+    In 3/4 and 6/8 songs play lord_snow_slow_six_3_4: cut to three beats, this
+    one loses its first snare."""
+    grid = [(bar, beat, 0.0, "ride", 0.93, "soft")
+            for bar in (1, 2, 3) for beat in (1, 2, 3, 4)]
+    grid += [
+        # The cycle, dependable: kick on beats 1 and 7 of 12, snare on 4 and 10.
+        (1, 1, 0.0, "kick", 0.95, "normal"),
+        (1, 4, 0.0, "snare", 0.95, "normal"),
+        (2, 3, 0.0, "kick", 0.95, "normal"),
+        (3, 2, 0.0, "snare", 0.95, "normal"),
+        # The first cycle stays bare, the second one leans into its snare.
+        (1, 3, 0.75, "kick", 0.35, "soft"),
+        (2, 4, 0.25, "kick", 0.75, "soft"),
+        (3, 1, 0.75, "kick", 0.8, "soft"),
+        # Something small moves in the air after a snare.
+        (2, 1, 0.75, "snare_ghost", 0.35, "ghost"),
+        (3, 3, 0.75, "snare_ghost", 0.4, "ghost"),
+        # A cymbal left ringing opens it.
+        (1, 1, 0.0, "crash_1", 0.8, "soft", "1st"),
+        # Way out on the floor tom: bar 4 of a 4-bar intro, the last bar of 2 or 8.
+        (1, 4, 0.5, "tom_floor", 0.8, "soft", "2:2"),
+        (1, 4, 0.75, "tom_floor", 0.8, "normal", "2:2"),
+        (2, 4, 0.5, "tom_floor", 0.8, "soft", "last"),
+        (2, 4, 0.75, "tom_floor", 0.8, "normal", "last"),
+    ]
+    return {
+        "name": "lord_snow_slow_six_4_4",
+        "tags": ["lord_snow", "intro", "outro", "sparse", "atmospheric", "quiet", "generative"],
+        "type": "probability",
+        "time_sig": (4, 4),
+        "num_bars": 3,
+        "humanize": 0.5,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
+def _lord_snow_slow_six_3_4():
+    """lord_snow_slow_six_4_4 where the bar fits the cycle: a kick bar, then a
+    snare bar. Bare and leaning cycles take turns, as in the 4/4 one."""
+    grid = [(bar, beat, 0.0, "ride", 0.93, "soft") for bar in (1, 2) for beat in (1, 2, 3)]
+    grid += [
+        (1, 1, 0.0, "kick", 0.95, "normal"),
+        (2, 1, 0.0, "snare", 0.95, "normal"),
+        (1, 3, 0.75, "kick", 0.35, "soft", "1:2"),
+        (1, 2, 0.25, "kick", 0.75, "soft", "2:2"),
+        (1, 3, 0.75, "kick", 0.8, "soft", "2:2"),
+        (2, 2, 0.75, "snare_ghost", 0.4, "ghost"),
+        (1, 1, 0.0, "crash_1", 0.8, "soft", "1st"),
+        (2, 3, 0.5, "tom_floor", 0.8, "soft", "last"),
+        (2, 3, 0.75, "tom_floor", 0.8, "normal", "last"),
+    ]
+    return {
+        "name": "lord_snow_slow_six_3_4",
+        "tags": ["lord_snow", "intro", "outro", "sparse", "atmospheric", "quiet", "generative"],
+        "type": "probability",
+        "time_sig": (3, 4),
+        "num_bars": 2,
+        "humanize": 0.5,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
+def _lord_snow_crash_drive_4_4():
+    """Lord Snow loud: a crash on every eighth, the snare on 2 and 4, and a kick
+    that runs in pairs between them. In 13 loud bars of Shrine Of Azura (Riften)
+    and Dark Cloud the kick is on 3 and its "and" in at least 85% of the bars,
+    and right after the snare on 4 in 62%. The answer in bar 2 and the way out
+    are written here.
+
+    Only songs play it, as their chorus. That was lord_snow_static_wall, which
+    the verse can pick too, so a song could stay on one groove."""
+    grid = []
+    for bar in (1, 2):
+        # The wall holds: a quarter-note crash, a downbeat or a backbeat never drops.
+        for beat in (1, 2, 3, 4):
+            grid.append((bar, beat, 0.0, "crash_1", 1.0, "accent"))
+            grid.append((bar, beat, 0.5, "crash_1", 0.93, "normal"))
+        grid += [
+            (bar, 1, 0.0, "kick", 1.0, "accent"),
+            (bar, 2, 0.0, "snare", 1.0, "accent"),
+            (bar, 3, 0.0, "kick", 1.0, "accent"),
+            (bar, 3, 0.5, "kick", 0.95, "normal"),
+            (bar, 4, 0.0, "snare", 1.0, "accent"),
+            (bar, 4, 0.25, "kick", 0.9, "normal"),
+        ]
+    grid += [
+        # Bar 1 runs: a second pair on 1, sometimes a push into 3.
+        (1, 1, 0.5, "kick", 0.85, "normal"),
+        (1, 2, 0.5, "kick", 0.4, "normal"),
+        # Bar 2 answers: the snare comes early, then the kick leans into 3.
+        (2, 1, 0.5, "snare", 0.85, "normal"),
+        (2, 2, 0.5, "kick", 0.85, "normal"),
+        # Way out on the toms, on the last bar.
+        (2, 4, 0.5, "tom_low", 0.9, "normal", "last"),
+        (2, 4, 0.75, "tom_floor", 0.9, "accent", "last"),
+    ]
+    return {
+        "name": "lord_snow_crash_drive_4_4",
+        "tags": ["lord_snow", "emoviolence", "intense", "driving", "generative"],
+        "type": "probability",
+        "time_sig": (4, 4),
+        "num_bars": 2,
+        "humanize": 0.35,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
+def _kidcrash_slow_six_3_4():
+    """Kidcrash quiet: three beats that move, a snare, three beats of air. The
+    cycle was measured on the ending of Space Between Mountains (Snacks): a
+    kick every six beats, the snare halfway, and the cymbal and the second
+    kick busy only before the snare. The tom, the ghost and the way out are
+    written here. The turned-around twin of the Lord Snow cell, which is bare
+    first and small after."""
+    grid = [
+        (1, 1, 0.0, "ride", 0.95, "soft"),
+        (1, 1, 0.5, "ride", 0.8, "soft"),
+        (1, 2, 0.0, "ride", 0.93, "soft"),
+        (1, 2, 0.5, "ride", 0.65, "soft"),
+        (1, 3, 0.0, "ride", 0.93, "soft"),
+        (2, 1, 0.0, "ride", 0.93, "soft"),
+        (2, 2, 0.0, "ride", 0.9, "soft"),
+        (2, 3, 0.0, "ride", 0.9, "soft"),
+        (1, 1, 0.0, "kick", 0.95, "normal"),
+        (2, 1, 0.0, "snare", 0.95, "normal"),
+        (1, 2, 0.0, "kick", 0.7, "soft"),
+        # The push into the snare: early on odd cycles, late on even ones.
+        (1, 3, 0.5, "kick", 0.55, "soft", "1:2"),
+        (1, 3, 0.75, "kick", 0.85, "soft", "2:2"),
+        (1, 2, 0.25, "tom_low", 0.6, "soft", "2:2"),
+        (1, 1, 0.75, "snare_ghost", 0.4, "ghost"),
+        (1, 1, 0.0, "crash_1", 0.8, "soft", "1st"),
+        (2, 3, 0.5, "tom_low", 0.8, "soft", "last"),
+        (2, 3, 0.75, "tom_floor", 0.8, "normal", "last"),
+    ]
+    return {
+        "name": "kidcrash_slow_six_3_4",
+        "tags": ["kidcrash", "intro", "outro", "sparse", "atmospheric", "quiet", "generative"],
+        "type": "probability",
+        "time_sig": (3, 4),
+        "num_bars": 2,
+        "humanize": 0.5,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
+def _kidcrash_slow_six_4_4():
+    """kidcrash_slow_six_3_4 over the 4/4 bar line: two cycles in three bars,
+    so the snare lands on 4, then on 2."""
+    grid = []
+    for start in (0, 6):  # the beat of the 12 on which the cycle starts
+        for beat, sub, inst, prob, vel in [
+            (0, 0.0, "ride", 0.95, "soft"), (0, 0.5, "ride", 0.8, "soft"),
+            (1, 0.0, "ride", 0.93, "soft"), (1, 0.5, "ride", 0.65, "soft"),
+            (2, 0.0, "ride", 0.93, "soft"), (3, 0.0, "ride", 0.93, "soft"),
+            (4, 0.0, "ride", 0.9, "soft"), (5, 0.0, "ride", 0.9, "soft"),
+            (0, 0.0, "kick", 0.95, "normal"), (3, 0.0, "snare", 0.95, "normal"),
+            (1, 0.0, "kick", 0.7, "soft"), (0, 0.75, "snare_ghost", 0.4, "ghost"),
+        ]:
+            bar, beat_in_bar = divmod(start + beat, 4)
+            grid.append((bar + 1, beat_in_bar + 1, sub, inst, prob, vel))
+    grid += [
+        (1, 3, 0.5, "kick", 0.55, "soft"),
+        (3, 1, 0.75, "kick", 0.85, "soft"),
+        (2, 4, 0.25, "tom_low", 0.6, "soft"),
+        (1, 1, 0.0, "crash_1", 0.8, "soft", "1st"),
+        # Way out: bar 4 of a 4-bar intro, the last bar of 2 or 8.
+        (1, 4, 0.5, "tom_low", 0.8, "soft", "2:2"),
+        (1, 4, 0.75, "tom_floor", 0.8, "normal", "2:2"),
+        (2, 4, 0.5, "tom_low", 0.8, "soft", "last"),
+        (2, 4, 0.75, "tom_floor", 0.8, "normal", "last"),
+    ]
+    return {
+        "name": "kidcrash_slow_six_4_4",
+        "tags": ["kidcrash", "intro", "outro", "sparse", "atmospheric", "quiet", "generative"],
+        "type": "probability",
+        "time_sig": (4, 4),
+        "num_bars": 3,
+        "humanize": 0.5,
         "role": "groove",
         "grid": grid,
     }
@@ -3865,6 +4060,12 @@ CELLS = {cell["name"]: cell for cell in [
     _motorik_pulse_intro_4_4(),
     _euro_bell_intro_4_4(),
     _feedback_wash_outro_4_4(),
+    # From Riften and Snacks (2026-12-27), in no pool: songs borrow them
+    _lord_snow_slow_six_4_4(),
+    _lord_snow_slow_six_3_4(),
+    _lord_snow_crash_drive_4_4(),
+    _kidcrash_slow_six_4_4(),
+    _kidcrash_slow_six_3_4(),
 ]}
 
 USER_CELLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "user_cells")
@@ -4044,6 +4245,75 @@ SECTION_PREFERENCES = {
     "fill": ["fill"],
     "outro": ["sparse", "atmospheric", "quiet"],
 }
+
+
+def _quiet_loans(cells, **more):
+    """The same quiet cell for intro, outro and atmospheric, plus other sections."""
+    return {"intro": cells, "outro": cells, "atmospheric": cells, **more}
+
+
+_BELL_LOANS = _quiet_loans("euro_bell_intro_4_4", build="daitro_quiet_build")
+_DC_LOANS = _quiet_loans("dc_pulse_intro_4_4", build="daitro_quiet_build")
+_POST_PUNK_LOANS = _quiet_loans("motorik_pulse_intro_4_4", build="motorik_build")
+_EXTREME_LOANS = {
+    "intro": "feedback_wash_outro_4_4",
+    "outro": "feedback_wash_outro_4_4",
+    "atmospheric": "blackmetal_atmospheric",
+    "build": "deafheaven_build_to_blast",
+}
+
+# Loans: the cell a style plays in one section IN PLACE of its pool, because
+# the pool has no cell that suits the section, or not in every meter. The pools
+# stay as they are on purpose: a loop picks from the pool by seed, so a longer
+# pool changes every saved loop of the style. Only songs read this table.
+# When a style gets its own cell for a section, remove the entry here.
+# A value is one cell, or one cell per meter with the fallback first.
+SECTION_LOANS = {
+    "raein": {**_BELL_LOANS, "blast": "daitro_blast_release"},
+    "faraquet": _BELL_LOANS,
+    "kidcrash": _quiet_loans(("kidcrash_slow_six_4_4", "kidcrash_slow_six_3_4"),
+                             build="daitro_quiet_build"),
+    "posthardcore": _DC_LOANS,
+    "fugazi": _DC_LOANS,
+    "q_and_not_u": _DC_LOANS,
+    "drive_like_jehu": _DC_LOANS,
+    "atdi": _DC_LOANS,
+    "post_punk": _POST_PUNK_LOANS,
+    "preoccupations": _POST_PUNK_LOANS,
+    "shame": _POST_PUNK_LOANS,
+    "wipers": _POST_PUNK_LOANS,
+    "blast": _EXTREME_LOANS,
+    "liturgy": _EXTREME_LOANS,
+    # deafheaven_build_to_blast ends in a real blast; d-beat bands do not.
+    "dbeat": {**_EXTREME_LOANS, "build": "daitro_quiet_build"},
+    # Its loudest cell has one kick per quarter note, which is no blast.
+    "lord_snow": _quiet_loans(("lord_snow_slow_six_4_4", "lord_snow_slow_six_3_4"),
+                              blast="emoviolence_blast_crash",
+                              chorus="lord_snow_crash_drive_4_4"),
+    # Its only 7/8 cell is a quiet one, and a 7/8 blast played that.
+    "black_metal": {"blast": "liturgy_burst_beat"},
+    # The same in reverse: its odd-meter cells are neither quiet nor a blast.
+    "zona": _quiet_loans("zona_atmos_4_4", blast="zona_bomb_blast_4_4"),
+    # Its quiet build is in 4/4, its other meters only have grooves.
+    "noise_rock": {"build": "unwound_dynamics"},
+}
+# The CLI-only aliases share the pool of their twin, so they share its loans.
+SECTION_LOANS["math"] = SECTION_LOANS["faraquet"]
+SECTION_LOANS["blood_brothers"] = SECTION_LOANS["atdi"]
+SECTION_LOANS["dry_cleaning"] = SECTION_LOANS["preoccupations"]
+# One shape for the readers and for the plugin: always a tuple of names.
+SECTION_LOANS = {style: {section: (names,) if isinstance(names, str) else names
+                         for section, names in loans.items()}
+                 for style, loans in SECTION_LOANS.items()}
+
+
+def get_section_loan(style, section_type, time_sig):
+    """The cell the style borrows for the section, or None. The one whose bar
+    is as long as the section's (a 3/4 cell fits 6/8), else the first."""
+    cells = [CELLS[name] for name in SECTION_LOANS.get(style.lower(), {}).get(section_type.lower(), ())]
+    num, den = time_sig
+    return next((c for c in cells if c["time_sig"][0] * den == num * c["time_sig"][1]),
+                cells[0] if cells else None)
 
 
 def _suggest_match(name, options, n=3):

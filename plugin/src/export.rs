@@ -104,7 +104,14 @@ pub fn save_pattern(pattern: &Pattern) -> std::io::Result<PathBuf> {
 /// handling can be tested without touching `$HOME`.
 fn save_pattern_in(dir: &std::path::Path, pattern: &Pattern) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
+    let (path, mut f) = create_unique(dir, &file_base(pattern), "mid")?;
+    f.write_all(&encode_smf(pattern))?;
+    Ok(path)
+}
 
+/// The self-describing stem every export uses: what played, how fast, which
+/// take, and how long.
+fn file_base(pattern: &Pattern) -> String {
     let bars = pattern.bar_starts.len().saturating_sub(1).max(1);
     let meter = pattern
         .time_signatures
@@ -121,28 +128,50 @@ fn save_pattern_in(dir: &std::path::Path, pattern: &Pattern) -> std::io::Result<
         .map(|c| c.to_ascii_lowercase())
         .collect();
     let song = if song.is_empty() { song } else { format!("_{song}") };
-    let base = format!(
+    format!(
         "{}{song}_{}bpm_{:04}{}_{}bars",
         pattern.style_name, pattern.tempo.round() as i64, pattern.seed, meter_suffix, bars
-    );
+    )
+}
 
-    let bytes = encode_smf(pattern);
-    // `create_new` makes the existence check and the creation ONE atomic step.
-    // `exists()` then `File::create` raced: two instances saving the same
-    // style/tempo/seed could both pick a free name and the second truncated
-    // the first's file.
+/// Create `dir/base.ext`, or `base_1`, `base_2`, … — the first name that does
+/// not exist yet — and hand back the open file. A take is never silently
+/// overwritten. `create_new` makes the existence check and the creation ONE
+/// atomic step: `exists()` then `File::create` raced, two instances saving
+/// the same style/tempo/seed could both pick a free name and the second
+/// truncated the first's file.
+fn create_unique(
+    dir: &std::path::Path, base: &str, ext: &str,
+) -> std::io::Result<(PathBuf, std::fs::File)> {
     let mut n = 0u32;
-    let (path, mut f) = loop {
-        let name = if n == 0 { format!("{base}.mid") } else { format!("{base}_{n}.mid") };
+    loop {
+        let name = if n == 0 { format!("{base}.{ext}") } else { format!("{base}_{n}.{ext}") };
         let path = dir.join(name);
         match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(f) => break (path, f),
+            Ok(f) => return Ok((path, f)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n < 9999 => n += 1,
             Err(e) => return Err(e),
         }
-    };
-    f.write_all(&bytes)?;
-    Ok(path)
+    }
+}
+
+/// Write a stitched jam: the `.mid` plus its cue sheet under the same stem.
+///
+/// The cue sheet lands BEFORE the save hook runs, so a hook that renders a
+/// score can see both files. Bitwig discards MIDI time-signature meta on
+/// import, which is why the meter map also ships as text a human can type in.
+pub fn save_jam(pattern: &Pattern, cue_text: &str) -> std::io::Result<PathBuf> {
+    let dir = output_dir();
+    std::fs::create_dir_all(&dir)?;
+    let (mid, mut f) = create_unique(&dir, &file_base(pattern), "mid")?;
+    f.write_all(&encode_smf(pattern))?;
+
+    // Same stem, .txt — discoverable by eye and by the hook.
+    let cues = mid.with_extension("txt");
+    std::fs::File::create(&cues)?.write_all(cue_text.as_bytes())?;
+
+    run_save_hook(&mid);
+    Ok(mid)
 }
 
 /// Fire-and-forget user hook: if `~/.config/drumgen/on_save` exists and is

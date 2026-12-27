@@ -25,7 +25,7 @@ No Note Receiver, no second track, no MIDI routing menus. If you hear nothing:
 - Track monitor must be on (the little speaker icon) if the track isn't record-armed.
 - Don't debug "drumgen makes no sound": it never does; the sound is Ugritone's.
 
-Turn knobs / flip styles / hit DICE while playing, the pattern regenerates and
+Turn knobs / flip styles / hit NEW BEAT while playing, the pattern regenerates and
 swaps in immediately.
 
 ## 2. Capture a loop as an editable MIDI clip
@@ -66,14 +66,58 @@ drumgen track directly bounces to silence.
 ## 3. Suggested workflow for loop farming
 
 1. One track: drumgen → Ugritone. Play.
-2. Flip STYLE / hit DICE until something grabs you. HUMANIZE ~40% is the sweet
+2. Pick a style (button at the top right) / hit NEW BEAT until something grabs you. HUMANIZE ~40% is the sweet
    spot; BARS 4; METER Auto follows the project's time signature (below).
-3. SAVE .MID (or record to Track B) each keeper.
+3. SAVE .MID (or record to Track B) each keeper. After a pad run, stop and
+   SAVE JAM: it writes one .mid plus a cue sheet of its meter changes to type
+   into the ruler. The file starts with the loop that played before the first
+   pad. If you changed that loop while it played, the file starts at the last
+   change.
 4. Drag keepers into your song, delete/bypass drumgen when arranging.
 
-Same SEED + same settings = the exact same pattern again, forever. DICE jumps
-the seed by a prime stride so every press lands on a different groove; dragging
-the SEED readout scrubs it one at a time. Write down a seed if you love it.
+Same SEED + same settings = the exact same pattern again, forever. NEW BEAT
+jumps the seed by a prime stride so every press lands on a different groove,
+and PREVIOUS takes the same step back. Dragging the SEED readout scrubs it one at a time. Write down a seed if you love it.
+
+**Three parts to jam on.** Prepare a quiet part, a heavy part and a break, and
+then play over them. You do this once per project, because pads are saved with
+it.
+
+1. If `~/.config/drumgen/songs.txt` does not have these lines yet, add them at
+   the end and restart Bitwig:
+
+   ```
+   Quiet | 12:atmospheric
+   Heavy | 8:chorus
+   Break | 4:breakdown
+   ```
+
+2. If the button at the top right shows `PAD n`, click that pad to leave it. While
+   a pad plays, each step below changes that pad.
+3. Press play. Click LOOP, and choose a style and a loop that you like. Click `+`
+   to keep it. This is pad 1 in an empty bank.
+4. Click SONG, then MINE. Press ▶ until `Quiet` shows. Click `+`.
+5. Press ▶ until `Heavy` shows, then click `+`. Do the same for `Break`.
+6. Click LOOP. Your loop plays again.
+
+To jam, press play and click pad 1. Another pad starts at the next bar. To go
+back to the loop, click pad 1 again. To save the drums, stop, and click SAVE JAM
+before you press play again: each start begins a new jam. If you save while it
+plays, the last part has the wrong length. If you changed a pad during the jam,
+the file has its last sound in all its bars.
+
+- To change parts without the mouse, put a note clip on the drumgen track: note
+  36 (C1) is pad 1, 37 is pad 2, and so on. Place each note a little before the
+  bar line, because a note on the line can wait one more bar.
+- A pad with one part counts down to itself, for example `CHORUS ▶ CHORUS IN 5`.
+  That is the loop point, and nothing changes there.
+- BARS and FILL do nothing on these three pads. `songs.txt` sets the length.
+- For Kidcrash, some loops already are the heavy part or the break. If a pad
+  sounds like your loop, choose another loop with NEW BEAT.
+- The lines name no style, because the pad holds it. Do not change the names
+  later: a pad finds its song by name.
+- The quiet part is 12 bars long because the quiet Lord Snow and Kidcrash grooves
+  repeat every six beats. Over 8 bars of 4/4, the loop point breaks that pulse.
 
 **METER Auto** follows Bitwig's time signature live. It plays what the plugin
 has cells for: /4 or /8 with up to 15 beats (2/2 plays as 4/4). Anything else
@@ -88,45 +132,63 @@ and N. BARS 4 with Every 8 loops 8 bars (the figure twice, a fill closing bar
 8); BARS 15 with Every 8 is 120 bars. The Python CLI keeps BARS as the exact
 file length instead.
 
-**SONG** (anything but Off) plays a whole arrangement and ignores BARS and
-FILL; METER becomes the song's home meter. Your own forms live in
-`~/.config/drumgen/songs.txt` (see the README); restart the DAW after editing
-it.
+**LOOP or SONG.** LOOP repeats a groove: you set BARS and FILL. SONG plays a
+whole arrangement that places its own fills, so BARS and FILL are hidden, and
+METER becomes the song's home meter. Six layouts hold the songs. Each layout
+opens on its first hand-written song, ◀ ▶ step through the others, and after
+the last one ▶ generates a new song with every click. Slow Burn has no
+hand-written song and opens on a generated one. Your own songs live in
+`~/.config/drumgen/songs.txt` (see the README) and appear under MINE; restart
+the DAW after editing it.
 
-**FORM** (anything but Off) generates the arrangement instead, from a shape
-and the FORM SEED box next to it: click the box to roll a new form, drag it to
-scrub. It overrides SONG (which greys out). With METER on Auto, Arc and Maze
-may turn a verse or a drive into another meter the style has cells for; a
-forced METER holds the whole form. DICE still rolls only the notes, so a form
-you like survives any number of rolls. The form is named by shape and seed
-(`MAZE 7919` on a playing pad's header), and the session log writes each one
-as a `songs.txt` line, ready to paste and edit.
+With METER on Auto, a generated Arc or Maze may turn a verse or a drive into
+another meter the style has cells for; a forced METER holds the whole song.
+NEW BEAT still rolls only the notes, so a song you like survives any number of
+rolls. A generated song is named by layout and number (`MAZE 7919` on a
+playing pad's header), and the session log writes each one as a `songs.txt`
+line, ready to paste and edit.
+
+In Bitwig's device panel and automation the choice is still three parameters:
+Song, Form and Form Seed. Form overrides Song, and both at Off is a loop.
+
+If a knob jumps to an old value each time you press play, the track has
+recorded automation. When Bitwig's automation write is on, a click in the
+plugin becomes a lane, and that lane wins at every play. Show the track's
+automation lanes and delete the ones for drumgen. Form Seed can no longer be
+automated. It is a trial before the other pickers follow (see PROJECT.md).
 
 ## 3b. The pattern bank: switching grooves while it plays
 
-Sixteen pads sit in the bank row under the knobs. The `?` button next to the
-logo opens a short version of this section, with the pad colours; hovering a
+Sixteen pads sit in the bank row under the knobs. Hovering a
 pad says what it holds and what a click will do. A pad is a snapshot of the
 sound: style, humanize, bars, seed, swing, meter, fill, song and form. Tempo is not
 stored, a pad regenerates at whatever the transport says.
 
-- **Store:** click STORE (it lights up), then click a pad. STORE copies what is
+- **Keep:** click an empty pad (the next free one shows `+`). It keeps what is
   playing: the pad that is playing if one is, otherwise the knobs. So you can
-  also copy a pad to another slot while jamming.
+  also copy a pad to another slot while jamming, or before you change it.
 - **Play:** click a pad, or send the track MIDI note 36 to 51 (C1 to D#2 in
   Bitwig's note names, where middle C is C3). The switch lands on the next
-  barline of what is playing: the pad blinks while it waits, and the telegraph
-  line reads `▶ SLOT n NEXT BAR`. A pad that is still generating waits, the press
+  barline of what is playing: the pad blinks while it waits, and the big
+  line reads `▶ PAD n NEXT BAR`. A pad that is still generating waits, the press
   is not lost.
 - **Clear:** right-click a pad.
-- **Leaving the bank:** touching a knob or a stepper hands playback back to the
-  params. A tempo change or a time-signature flip from the host does not: the
+- **Change:** while a pad plays, the controls above the pads show that pad and
+  change it, and you hear the change in place. HUMANIZE and SWING are heard when
+  you let go of the knob. Your own settings from before the pads stay as they
+  were. UNDO EDITS brings back the sound you kept. It works until you close the
+  project.
+- **Leaving the bank:** click the playing pad again. Playback goes back to your
+  own settings. If another pad is queued, the click only drops that one. A MIDI
+  hit on the playing pad does nothing, so a double hit cannot end a jam. Moving
+  a drumgen parameter in Bitwig itself (device panel, automation) also leaves
+  the bank. A tempo change or a time-signature flip from the host does not: the
   playing pad stays. Pads re-bake to the new tempo, and pads set to METER Auto
   also re-bake to the new meter (a pad with a forced meter keeps it).
 - **Saving:** pads are stored with the project and regenerate from their
   settings. A pad that stored a song remembers it by NAME, so reordering lines in
   `songs.txt` cannot turn it into a different form.
-- **Pad colours:** dark is empty, faint is stored and still generating, solid is
+- **Pad colours:** dark is empty, faint is kept and still generating, solid is
   ready, lime with a border is playing, blinking is queued.
 
 drumgen consumes the notes arriving on its track as pad triggers and does not

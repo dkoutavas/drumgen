@@ -2,8 +2,8 @@ import random
 
 import sys
 
-from cell_library import (get_cell, get_fill_cells, get_pool, get_cell_for_section, STYLE_MAP, STYLE_POOLS,
-                          SECTION_PREFERENCES)
+from cell_library import (get_cell, get_fill_cells, get_pool, get_cell_for_section, get_section_loan, STYLE_MAP,
+                          STYLE_POOLS, SECTION_PREFERENCES)
 from humanizer import Humanizer, get_cluster_amount, infer_section_type
 from midi_engine import position_to_ticks, get_time_sig_for_bar, DEFAULT_PPQ
 
@@ -472,6 +472,12 @@ def _process_bar(bar_number, cell_bar, active_hits, active_cell, humanizer,
     saved = humanizer.humanize_amount
     humanizer.humanize_amount = h_amount
 
+    # Blast strokes sat at the velocity ceiling: accents centre on 116, and the
+    # section's +7 pushed a quarter of them to exactly 127, all equally loud.
+    # Kick and snare skip the boost; the cymbals keep it and carry the lift.
+    # Layer mode passes a mixed cell without tags or role: never a blast.
+    is_blast = "blast" in active_cell.get("tags", ()) and active_cell["role"] == "groove"
+
     bar_hits = [h for h in active_hits if h[0] == cell_bar]
 
     # Meter adapter. The bar's meter can differ from the cell's: a song-mode
@@ -492,7 +498,7 @@ def _process_bar(bar_number, cell_bar, active_hits, active_cell, humanizer,
             is_upbeat = abs(sub - 0.5) < 0.01
             abs_tick = humanizer.apply_swing(abs_tick, is_upbeat, swing, beat_ticks)
 
-        abs_tick = humanizer.humanize_timing(abs_tick, instrument, tempo, ppq)
+        abs_tick = humanizer.humanize_timing(abs_tick, instrument, tempo, ppq, blast=is_blast)
 
         # Section drift: shift all hits by drift amount
         if section_drift_ms != 0.0:
@@ -502,7 +508,10 @@ def _process_bar(bar_number, cell_bar, active_hits, active_cell, humanizer,
         velocity = humanizer.humanize_velocity(vel_level, instrument)
         # Velocity contour: wrist pattern + beat-1 emphasis for cymbals
         velocity = humanizer.velocity_contour(velocity, instrument, beat, sub)
-        velocity = max(1, min(127, velocity + velocity_offset))
+        offset = velocity_offset
+        if is_blast and instrument in ("kick", "snare"):
+            offset = min(offset, 0)
+        velocity = max(1, min(127, velocity + offset))
         events.append((abs_tick, instrument, velocity))
 
     humanizer.humanize_amount = saved
@@ -829,9 +838,11 @@ def assemble_arrangement(style, arrangement_str, tempo=120, time_sig="4/4",
         # same groove as the verse, eight bars louder. blast_traditional
         # scores 7 for a blast section against prob_screamo_4_4's 3 — let the
         # score say so.
-        cell = get_cell_for_section(pool, section_type, requested_time_sig=(sec_num, sec_den),
-                                    rng=rng, next_section=next_section,
-                                    prefer_generative=generative)
+        # A loan outranks the pool: it exists because the pool cannot serve
+        # this section.
+        cell = get_section_loan(style, section_type, (sec_num, sec_den)) or get_cell_for_section(
+            pool, section_type, requested_time_sig=(sec_num, sec_den),
+            rng=rng, next_section=next_section, prefer_generative=generative)
 
         if cell is None:
             # Silence section — advance bar counter, emit nothing
@@ -842,8 +853,8 @@ def assemble_arrangement(style, arrangement_str, tempo=120, time_sig="4/4",
         used_cells.append(cell)
 
         if tuple(cell.get("time_sig", (4, 4))) != (sec_num, sec_den):
-            print(f"Warning: section '{section_type}' using {cell['time_sig'][0]}/{cell['time_sig'][1]} "
-                  f"cell '{cell['name']}' for {sec_num}/{sec_den} — no matching cell", file=sys.stderr)
+            print(f"Warning: section '{section_type}' plays {cell['time_sig'][0]}/{cell['time_sig'][1]} "
+                  f"cell '{cell['name']}' in {sec_num}/{sec_den}, cut or repeated to fit", file=sys.stderr)
 
         is_prob = cell.get("type") == "probability"
         is_euclid = cell.get("type") == "euclidean"

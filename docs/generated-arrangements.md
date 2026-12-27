@@ -8,6 +8,12 @@ reason the bank exists … needs a plan session before code"). The decisions
 are at the end; the brief for them was "the most creative option that stays
 easy to understand".
 
+Update 2026-12-27: the params below are unchanged, but the editor no longer
+shows SONG, FORM and FORM SEED as three controls. SONG is one switch with six
+layouts, and each layout holds its hand-written songs and then its generated
+ones (`Part` in `plugin/src/params.rs`). Decision 1's second dice is the ▶
+arrow now, and the note DICE is the button NEW BEAT.
+
 ## What it is
 
 A generated arrangement is a **song form**: a sequence of sections with bar
@@ -107,7 +113,8 @@ pins the port.
   overrides SONG. A separate param, rather than new SONG entries, because the
   SONG param is still an index: inserting entries would re-map saved projects.
   New params are appended, so saved projects keep their state.
-- **Telegraph and horizon:** unchanged; they already read `Pattern.sections`.
+- **Telegraph and horizon** (one timeline since 2026-12-27): they read
+  `Pattern.sections`.
   The status line names the form, e.g. `ARC 42`.
 - **Bank:** a pad stores the form as its own fields: `form_name` (the shape
   KEY), `form_seed`, and the index `form` (re-resolved from the key on

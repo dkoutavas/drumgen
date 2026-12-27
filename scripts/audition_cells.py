@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 
 import ab_render  # noqa: E402  (render/chart helpers and tool checks)
 from assembler import assemble, assemble_arrangement  # noqa: E402
-from cell_library import STYLE_POOLS  # noqa: E402
+from cell_library import SECTION_LOANS, STYLE_POOLS  # noqa: E402
 from midi_engine import write_midi  # noqa: E402
 
 # cell, styles it is written for (first one is used for the song), tempo,
@@ -39,10 +39,17 @@ CANDIDATES = [
      150, "4:intro 8:verse 8:chorus 4:outro",
      "Euro screamo intro: ride-bell pings over a feathered kick, a quiet snare "
      "statement, a ghost-run answer on even bars."),
-    ("feedback_wash_outro_4_4", ["blast", "dbeat", "liturgy", "lord_snow"],
+    ("feedback_wash_outro_4_4", ["blast", "dbeat", "liturgy"],
      170, "4:intro 8:blast 4:outro",
      "Heavy outro (and intro): a crash on every downbeat left to ring, half-time "
      "kick and snare, a floor-tom swell on every 4th bar."),
+    ("lord_snow_slow_six_4_4", ["lord_snow"],
+     168, "4:intro 4:verse 4:blast 4:outro",
+     "Quiet Lord Snow: a ride in quarters, one kick, one snare three beats later. "
+     "The cycle is six beats, so the snare moves against the bar."),
+    ("kidcrash_slow_six_4_4", ["kidcrash"],
+     168, "4:intro 4:verse 4:chorus 4:outro",
+     "Quiet Kidcrash: the same six beats, busy before the snare and open after it."),
 ]
 KIT = ab_render.KIT
 SEED = 11
@@ -58,9 +65,9 @@ def main():
     kit = os.path.join(REPO, "kit_mappings", f"{KIT}.json")
 
     sheet = ["# Intro/outro sketches: audition sheet\n",
-             "Unheard sketches. None of them is in a style pool yet: adding one also "
-             "re-maps which cell each seed picks in the plugin's loop mode for that "
-             "style, so that is a decision for after the listen. General MIDI sounds.\n"]
+             "None of them is in a style pool: adding one also re-maps which cell each "
+             "seed picks in the plugin's loop mode for that style. Songs "
+             "already borrow them (SECTION_LOANS). General MIDI sounds.\n"]
     for name, styles, tempo, form, what in CANDIDATES:
         d = os.path.join(args.out, name)
         os.makedirs(d, exist_ok=True)
@@ -73,11 +80,14 @@ def main():
         ab_render.chart(mid, os.path.join(d, "loop"), pdf)
 
         style = styles[0]
-        STYLE_POOLS[style].append(name)          # this process only
+        # This process only. A loan would play instead of the candidate.
+        STYLE_POOLS[style].append(name)
+        loans = SECTION_LOANS.pop(style, {})
         try:
             song = assemble_arrangement(style, form, tempo=tempo, humanize=0.5, seed=SEED)
         finally:
             STYLE_POOLS[style].remove(name)
+            SECTION_LOANS[style] = loans
         mid = os.path.join(d, f"song-{style}.mid")
         write_midi(song["events"], tempo, song["time_signatures"], kit, mid)
         ab_render.render(mid, os.path.join(d, f"song-{style}.mp3"))

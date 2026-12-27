@@ -48,16 +48,17 @@ On openSUSE install the `-devel` packages of the same libraries. Without them
 
 | Control | Does |
 |---|---|
-| STYLE | 30 genre pools: each produces a distinctly different beat |
-| SONG | 9 song forms (Verse/Chor, Skramz Arc, Stop/Go, Quiet/Loud, Eruption, Post-Rock, Blast Fwd, Labyrinth, Ampere): a whole 14–32 bar skeleton with section dynamics, stops and meter turns. Plus your own forms (below) |
-| FORM / FORM SEED | Generate a song form instead of picking one: a shape (Verse/Chor, Arc, Stop/Go, Quiet/Loud, Maze, Slow Burn) plus a form seed. Click FORM SEED to roll a new form, drag it to scrub. Same shape + same form seed = the same form, here and in the CLI (`--form arc --form-seed 42`). Overrides SONG |
-| DICE / SEED | Re-roll the notes (of the loop, the song or the form). Same seed = same notes, forever |
-| STORE + pads 1–16 | The pattern bank. Arm STORE, click a pad: it captures what is playing (style, seed, meter, bars, fill, song, form). Click a pad to switch to it on the next barline; MIDI notes 36–51 (C1 up in Bitwig's note names) trigger the same pads. Right-click clears. STORE copies what is playing: the pad that is playing, or the knobs when no pad is. Pads persist with the project; patterns regenerate from their seeds |
+| STYLE | 30 genre pools: each produces a distinctly different beat. The button at the top right opens all of them, in six families |
+| LOOP | A groove that repeats: BARS sets its length, FILL puts a drum break on every 8th, 4th or 2nd bar |
+| SONG | A whole 12–40 bar song skeleton with section dynamics, stops and meter turns. Pick a layout (Verse/Chor, Arc, Stop/Go, Quiet/Loud, Maze, Slow Burn), then step through its songs with ◀ ▶: the 9 hand-written ones first, then generated ones that never run out. Your own songs (below) get a MINE layout. A generated song is named by layout and number, and gives the same song in the CLI (`--form arc --form-seed 7919`) |
+| NEW BEAT / PREVIOUS / SEED | Roll new notes for the loop or the song, or go back to the roll before. Same seed = same notes, forever; drag SEED to scrub |
+| KEEP: pads 1–16 | The pattern bank. Click an empty pad (the next one shows `+`) and it keeps what is playing: the pad that is playing, or the knobs when no pad is. Click a kept pad to switch to it on the next barline; MIDI notes 36–51 (C1 up in Bitwig's note names) trigger the same pads. Right-click clears. While a pad plays, the controls change that pad, and UNDO EDITS brings back the sound you kept. Pads persist with the project; patterns regenerate from their seeds |
 | HUMANIZE / SWING | Velocity variance, timing tendencies, flam, ghost clustering / triplet lean (0.50 = full triplet) |
-| BARS / METER / FILL | Loop length; meter (Auto follows the host's time signature live, or force 3/4 · 4/4 · 5/4 · 6/4 · 6/8 · 7/8); fill every N bars |
-| Telegraph + horizon | A countdown line (`CHORUS ▶ BLAST IN 2`) and a strip showing the current bar plus the next three, with a sweeping playhead: so you can keep both hands on the guitar |
+| METER | Auto follows the host's time signature live, or force 3/4 · 4/4 · 5/4 · 6/4 · 6/8 · 7/8 |
+| Timeline | A big countdown line (`CHORUS ▶ BLAST IN 2`), the whole part as one strip of coloured sections with a playhead, and below it the bar that plays now next to the one that comes next: so you can keep both hands on the guitar. A taller block is a louder hit. BLAST means that the drummer really blasts; in a style that does not, the same section says PEAK. While stopped, click the strip to look at any bar |
 | SAVE .MID | Writes the pattern to `~/drumgen_output/`: and renders a drum chart too, if you install the hook |
-| `?` and hover texts | Hover any control to see what it is set to and what a click does (a greyed-out one says why). `?` explains the bank and the pad colours |
+| SAVE JAM | Stop the transport, then write what you just played as one `.mid` on one bar grid, from the loop that you started on to the last pad, plus a `.txt` cue sheet of its time signatures (Bitwig drops meter changes on import, so you type them into the ruler). It holds the newest 64 entries: each start, pad switch, stop and exit from the pads is one |
+| Hover texts | Hover any control to see what it is set to and what a click does (a greyed-out one says why). Hover a section on the timeline to see which cell plays there |
 | Session log | The plugin writes one line per decision (triggers, switches, regenerations) to `~/drumgen_output/drumgen.log`, including every song or generated form as a ready `songs.txt` line. Attach it to a bug report, or watch it live with `tail -f` |
 
 ### Your own song forms
@@ -69,8 +70,12 @@ on first run), then restart the DAW:
 My Maze | 2:atmospheric 3:verse@7/8 1:fill 2:blast 3:verse@7/8 4:build 1:fill 4:blast 2:outro
 ```
 
+A song with one section is a loop that you can keep on a pad. `BITWIG.md` shows
+how to jam with three of them.
+
 Sections: `intro build verse chorus drive blast breakdown atmospheric silence
-fill outro`. Meters via `@N/M`. A bad line is rejected whole and logged
+fill outro`. Meters via `@N/M`: /4 or /8, with 1 to 15 beats. A section has at
+most 32 bars, a song at most 64. A bad line is rejected whole and logged
 rather than silently played wrong.
 
 ### Charts for your drummer
@@ -135,7 +140,7 @@ checked up front.
 
 ## Library
 
-121 cells across 30 plugin style pools — 32 probability grids, 5 Euclidean
+126 cells across 30 plugin style pools — 37 probability grids, 5 Euclidean
 polymeter cells, 26 fills, the rest fixed patterns. `python drumgen.py
 --list-cells` prints the current inventory; `styles/drumgen-style-dna.md`
 documents the rhythmic vocabulary per genre.
@@ -164,6 +169,7 @@ python drumgen.py --cell my_imported_cell --bars 4 --tempo 120
 
 # Maintenance
 python midi_reader.py --list | --stats | --validate | --retag | --dedup
+# CAUTION: copy user_cells/ before --retag. It erases tags that you added by hand.
 ```
 
 Imported cells land in `user_cells/` as JSON and auto-join style pools by tag.
@@ -177,12 +183,12 @@ Imported cells land in `user_cells/` as JSON and auto-join style pools by tag.
 ## Development
 
 ```bash
-python -m pytest test_drumgen.py -q     # 520 tests, incl. the data-drift checks
+python -m pytest test_drumgen.py -q     # 555 tests, incl. the data-drift checks
 python validate_midi.py                  # pipeline sanity across configs (--full: exhaustive)
 python export_cells.py                   # after ANY cell_library.py edit
 python export_cells.py --check           # is plugin/cells/builtin.json current?
 python export_golden.py --check          # is the cross-engine golden vector current?
-cd plugin && cargo test                  # 160 tests
+cd plugin && cargo test                  # 196 tests
 cd plugin && ./build-linux.sh            # build + install
 ```
 
@@ -198,7 +204,7 @@ scripts/editor-shots.sh /tmp/shots               # the plugin editor, screenshot
 ```
 
 CI (`.github/workflows/build-plugin.yml`) runs the Python suite and `cargo test`
-on pushes to `main` and on every pull request, builds Linux, Windows and macOS bundles, and
+on pushes to `main` and `plugin-hardening` and on every pull request, builds Linux, Windows and macOS bundles, and
 cuts a release from a `v*` tag, which must equal the version in
 `plugin/Cargo.toml`.
 

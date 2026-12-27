@@ -489,6 +489,12 @@ fn process_bar(
     };
     humanizer.humanize_amount = h_amount;
 
+    // Blast strokes sat at the velocity ceiling: accents centre on 116, and the
+    // section's +7 pushed a quarter of them to exactly 127, all equally loud.
+    // Kick and snare skip the boost; the cymbals keep it and carry the lift.
+    // Mirrors _process_bar.
+    let is_blast = cell.has_tag("blast") && cell.role == "groove";
+
     let bar_hits: Vec<&Hit> = active_hits.iter().filter(|h| h.bar == cell_bar).collect();
 
     // Meter adapter. The bar's meter can differ from the cell's: a song-mode
@@ -517,7 +523,7 @@ fn process_bar(
             abs_tick = humanizer.apply_swing(abs_tick, is_upbeat, swing, beat_ticks);
         }
 
-        abs_tick = humanizer.humanize_timing(abs_tick, hit.instrument, tempo, ppq);
+        abs_tick = humanizer.humanize_timing(abs_tick, hit.instrument, tempo, ppq, is_blast);
 
         // Section drift
         if section_drift_ms != 0.0 {
@@ -527,7 +533,12 @@ fn process_bar(
 
         let mut velocity = humanizer.humanize_velocity(hit.velocity_level, hit.instrument);
         velocity = humanizer.velocity_contour(velocity, hit.instrument, hit.beat, hit.sub);
-        velocity = (velocity + velocity_offset).clamp(1, 127);
+        let offset = if is_blast && matches!(hit.instrument, Instrument::Kick | Instrument::Snare) {
+            velocity_offset.min(0)
+        } else {
+            velocity_offset
+        };
+        velocity = (velocity + offset).clamp(1, 127);
 
         events.push(Event {
             tick: abs_tick,
@@ -763,7 +774,7 @@ pub fn assemble(
     });
     if !has_crash_bar1 && bars > 0 {
         let crash_tick = midi_math::position_to_ticks(1, 1, 0.0, &time_signatures, ppq);
-        let crash_tick = humanizer.humanize_timing(crash_tick, Instrument::Crash1, tempo, ppq);
+        let crash_tick = humanizer.humanize_timing(crash_tick, Instrument::Crash1, tempo, ppq, false);
         let crash_vel = humanizer.humanize_velocity(VelocityLevel::Accent, Instrument::Crash1);
         events.push(Event {
             tick: crash_tick,
@@ -827,7 +838,7 @@ pub fn parse_arrangement(arrangement_str: &str, default_time_sig: (i32, i32)) ->
 }
 
 /// Consolidate adjacent time signature entries with the same values.
-fn consolidate_time_signatures(time_sigs: &[TimeSigEntry]) -> Vec<TimeSigEntry> {
+pub(crate) fn consolidate_time_signatures(time_sigs: &[TimeSigEntry]) -> Vec<TimeSigEntry> {
     if time_sigs.is_empty() {
         return Vec::new();
     }
@@ -908,10 +919,15 @@ pub fn assemble_arrangement(
         // groove as the verse, eight bars louder. blast_traditional scores 7
         // for a blast section against prob_screamo_4_4's 3 — let the score
         // say so.
-        let cell = match library.get_cell_for_section(
-            &pool, &section.section_type,
-            Some((sec_num, sec_den)), &mut rng, next_section, generative,
-        ) {
+        // A loan outranks the pool: it exists because the pool cannot serve
+        // this section.
+        let picked = library.section_loan(style, &section.section_type, (sec_num, sec_den)).or_else(|| {
+            library.get_cell_for_section(
+                &pool, &section.section_type,
+                Some((sec_num, sec_den)), &mut rng, next_section, generative,
+            )
+        });
+        let cell = match picked {
             Some(c) => c,
             None => {
                 // Silence section
@@ -925,13 +941,14 @@ pub fn assemble_arrangement(
 
         // The section's bar grid stays at the REQUESTED meter (it is what the
         // arrangement asked for and what the host follows); when no cell in the
-        // pool matches, the fallback cell's own meter differs and the groove
-        // reads oddly against that grid. Python prints the same warning.
+        // pool matches, or the style borrows one, the cell's own meter differs
+        // and the groove reads oddly against that grid. Python prints the same
+        // warning.
         if cell.time_sig != (sec_num, sec_den) {
             nih_plug::nih_log!(
-                "drumgen: section '{}' has no {}/{} cell — using {}/{} cell '{}'",
-                section.section_type, sec_num, sec_den,
-                cell.time_sig.0, cell.time_sig.1, cell.name
+                "drumgen: section '{}' plays {}/{} cell '{}' in {}/{}, cut or repeated to fit",
+                section.section_type, cell.time_sig.0, cell.time_sig.1, cell.name,
+                sec_num, sec_den
             );
         }
 
@@ -966,12 +983,12 @@ pub fn assemble_arrangement(
             let downbeat_tick = midi_math::position_to_ticks(section_start_bar, 1, 0.0, &time_signatures, ppq);
 
             if !has_crash {
-                let crash_tick_h = humanizer.humanize_timing(downbeat_tick, Instrument::Crash1, tempo, ppq);
+                let crash_tick_h = humanizer.humanize_timing(downbeat_tick, Instrument::Crash1, tempo, ppq, false);
                 let crash_vel = humanizer.humanize_velocity(VelocityLevel::Accent, Instrument::Crash1);
                 events.push(Event { tick: crash_tick_h, instrument: Instrument::Crash1, velocity: crash_vel });
             }
             if !has_kick {
-                let kick_tick_h = humanizer.humanize_timing(downbeat_tick, Instrument::Kick, tempo, ppq);
+                let kick_tick_h = humanizer.humanize_timing(downbeat_tick, Instrument::Kick, tempo, ppq, false);
                 let kick_vel = humanizer.humanize_velocity(VelocityLevel::Accent, Instrument::Kick);
                 events.push(Event { tick: kick_tick_h, instrument: Instrument::Kick, velocity: kick_vel });
             }
@@ -1232,6 +1249,47 @@ mod tests {
         let mut got: Vec<&str> = out.iter().map(|h| h.instrument.as_str()).collect();
         got.sort();
         assert_eq!(got, vec!["hihat_closed", "hihat_pedal", "kick"]);
+    }
+
+    /// A blast section of `style` at 40% HUMANIZE, over 10 seeds: the loudest
+    /// kick or snare, and how late the snare is against the kick, in ms.
+    fn blast_feel(style: &str) -> (i32, f64) {
+        let lib = CellLibrary::new();
+        let tempo = 168.0;
+        let ms_per_tick = 60000.0 / tempo / PPQ as f64;
+        let (mut loudest, mut kicks, mut snares) = (0, Vec::new(), Vec::new());
+        for seed in 0..10 {
+            let res = assemble_arrangement(&lib, style, "8:blast", tempo, (4, 4), Some(0.4), 0.0, seed, 0.0, true);
+            for e in &res.events {
+                let off_grid = ((e.tick + 60) % 120 - 60) as f64 * ms_per_tick;
+                match e.instrument {
+                    Instrument::Kick => kicks.push(off_grid),
+                    Instrument::Snare => snares.push(off_grid),
+                    _ => continue,
+                }
+                loudest = loudest.max(e.velocity);
+            }
+        }
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        (loudest, mean(&snares) - mean(&kicks))
+    }
+
+    /// Blasts sounded like a machine: a quarter of the strokes at exactly 127
+    /// and the snare on the grid.
+    #[test]
+    fn a_blast_breathes_and_its_snare_is_late() {
+        let (loudest, late_ms) = blast_feel("screamo");
+        assert!(loudest < 127, "a stroke at the ceiling");
+        assert!((2.0..5.0).contains(&late_ms), "snare {late_ms:.1} ms after the kick");
+    }
+
+    /// The burst beat has a flam (0.02 beats, 7 ms here) written into the cell,
+    /// so the late snare adds to it. The style guide (1B) allows 5 to 15 ms.
+    #[test]
+    fn a_burst_beat_stays_a_burst() {
+        let (loudest, late_ms) = blast_feel("liturgy");
+        assert!(loudest < 127, "a stroke at the ceiling");
+        assert!((8.0..15.0).contains(&late_ms), "snare {late_ms:.1} ms after the kick");
     }
 
     /// An intense section used to get an unconditional crash+kick on beat 1 on

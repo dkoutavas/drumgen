@@ -14,8 +14,8 @@ from assembler import (
     _consolidate_time_signatures, _adapt_to_bar, LAYER_GROUPS,
 )
 from cell_library import (
-    CELLS, STYLE_POOLS, SECTION_PREFERENCES,
-    get_cell, get_pool, get_cell_for_section, get_fill_cells,
+    CELLS, STYLE_POOLS, SECTION_LOANS, SECTION_PREFERENCES,
+    get_cell, get_pool, get_cell_for_section, get_section_loan, get_fill_cells,
 )
 from humanizer import Humanizer, get_cluster_amount, infer_section_type
 from midi_engine import position_to_ticks, calculate_bar_start_ticks, write_midi, DEFAULT_PPQ, unique_filepath
@@ -158,7 +158,7 @@ class TestCellLibrary:
 
         Scoring gives every built-in a +1 bonus, so a cell with no functional
         tag scores 1 against a tagged sibling's 4+ and is unreachable in Song
-        Mode — material that never plays. 19 such cells exist today (faraquet
+        Mode — material that never plays. 17 such cells exist today (faraquet
         and math are ALL of their pool, which is why those styles pick at
         random). This is a ratchet, not a pass: drive it down, never up.
         """
@@ -168,8 +168,8 @@ class TestCellLibrary:
             name for name, cell in BUILTIN_CELLS.items()
             if cell["role"] == "groove" and not (set(cell["tags"]) & functional)
         )
-        assert len(mute) <= 19, (
-            f"{len(mute)} functionally-mute grooves (was 19). New ones are "
+        assert len(mute) <= 17, (
+            f"{len(mute)} functionally-mute grooves (was 17). New ones are "
             f"unreachable in Song Mode: {mute}"
         )
 
@@ -2445,6 +2445,210 @@ class TestSectionDriftKeys:
         from humanizer import _SECTION_DRIFT, _SECTION_TYPE_TAGS
         reachable = set(SECTION_PREFERENCES) | {sec for sec, _ in _SECTION_TYPE_TAGS}
         assert sorted(set(_SECTION_DRIFT) - reachable) == []
+
+
+# ── Section loans and true labels (docs/label-and-style-review.md) ──────────
+
+METERS = [(4, 4), (3, 4), (5, 4), (6, 4), (7, 8), (6, 8)]
+
+
+def _section_picks(style, section, seeds=20):
+    """Every (meter, cell) that the style plays in the section as the plugin
+    picks it: built-in cells only (mined ones differ per machine), generative."""
+    import random
+    pool = [c for c in get_pool(style) if c.get("source") != "imported"]
+    for meter in METERS:
+        for seed in range(seeds):
+            yield meter, get_section_loan(style, section, meter) or get_cell_for_section(
+                pool, section, requested_time_sig=meter, rng=random.Random(seed),
+                prefer_generative=True)
+
+
+def _hits_per_quarter(cell, instrument=None):
+    """Hits per quarter note, on average. Without an instrument, a soft hit
+    counts as a part of a loud one, so the number says how busy the cell is."""
+    weight = {"ghost": 0.25, "soft": 0.5, "normal": 0.8, "accent": 1.0}
+    if cell.get("type") == "probability":
+        hits = [(inst, p, v) for _, _, _, inst, p, v, _ in _normalize_grid(cell)]
+    else:
+        hits = [(h[-2], 1, h[-1]) for h in cell["hits"]]
+    num, den = cell["time_sig"]
+    quarters = cell["num_bars"] * num * 4 / den
+    if instrument:
+        return sum(p for inst, p, _ in hits if inst == instrument) / quarters
+    return sum(p * weight[v] for _, p, v in hits) / quarters
+
+
+class TestSectionLoans:
+    def test_every_loan_names_a_builtin_cell_that_fits(self):
+        for style, loans in SECTION_LOANS.items():
+            assert style in STYLE_POOLS
+            for section, names in loans.items():
+                wanted = {"blast"} if section == "blast" else set(SECTION_PREFERENCES[section])
+                for name in names:
+                    assert CELLS[name].get("source") != "imported"
+                    assert wanted & set(CELLS[name]["tags"]), f"{style}/{section}: {name}"
+
+    def test_a_loan_follows_the_meter(self):
+        played = {meter: get_section_loan("lord_snow", "intro", meter)["name"][-3:]
+                  for meter in METERS}
+        assert played == {(4, 4): "4_4", (3, 4): "3_4", (6, 8): "3_4",
+                          (5, 4): "4_4", (6, 4): "4_4", (7, 8): "4_4"}
+
+    def test_a_song_plays_the_loan(self):
+        result = assemble_arrangement("raein", "2:blast", tempo=150, seed=1, humanize=0.0)
+        kicks = [e for e in result["events"] if e[1] == "kick"]
+        assert "daitro_blast_release" not in STYLE_POOLS["raein"]
+        assert len(kicks) >= 1.5 * 8, "raein has no blast of its own"
+
+    def test_a_lord_snow_chorus_is_never_the_verse(self):
+        """Both could be lord_snow_static_wall, so a song stayed on one groove.
+        Cut to fewer beats, the chorus still has a snare in every bar."""
+        verses = {cell["name"] for _, cell in _section_picks("lord_snow", "verse")}
+        choruses = {cell["name"] for _, cell in _section_picks("lord_snow", "chorus")}
+        assert choruses == {"lord_snow_crash_drive_4_4"} and not choruses & verses
+        for num, den in METERS:
+            bar = num * 4 * DEFAULT_PPQ // den
+            events = assemble_arrangement("lord_snow", f"4:chorus@{num}/{den}", tempo=168, seed=3,
+                                          humanize=0.0, generative=True)["events"]
+            assert {e[0] // bar for e in events if e[1] == "snare"} == {0, 1, 2, 3}, (num, den)
+
+    @pytest.mark.parametrize("band, quiet, heavy, breakdown", [
+        ("lord_snow", "lord_snow_slow_six", "lord_snow_crash_drive_4_4",
+         "emoviolence_angular_breakdown"),
+        ("kidcrash", "kidcrash_slow_six", "kidcrash_crash_wash", "posthardcore_halftime_breakdown"),
+    ])
+    def test_the_three_parts_to_jam_on(self, band, quiet, heavy, breakdown):
+        """The pads of BITWIG.md section 3: each part is one groove, whatever the seed."""
+        for section, want in [("atmospheric", quiet), ("chorus", heavy), ("breakdown", breakdown)]:
+            played = {cell["name"] for meter, cell in _section_picks(band, section)
+                      if meter in ((4, 4), (3, 4))}
+            if section == "atmospheric":
+                assert played == {f"{want}_4_4", f"{want}_3_4"}
+            else:
+                assert played == {want}
+
+    def test_quiet_sections_play_a_cell_that_fits_in_every_meter(self):
+        """In 4/4, 59 of 120 pairs of style and quiet section had no fitting
+        cell and played a normal groove."""
+        bad = {(style, section, meter, cell["name"])
+               for style in STYLE_POOLS for section in ("intro", "build", "atmospheric", "outro")
+               for meter, cell in _section_picks(style, section)
+               if not set(SECTION_PREFERENCES[section]) & set(cell["tags"])}
+        # A native 7/8 groove beats a 4/4 build cut to 7/8.
+        assert bad == {("zona", "build", (7, 8), "zona_comp_7_8")}
+
+    def test_an_opening_or_ending_is_not_as_busy_as_a_groove(self):
+        """A tag is not a promise: kidcrash opened on kidcrash_tumble, which is
+        tagged sparse and plays 3 loud hits per quarter note."""
+        bad = {(style, section, meter, cell["name"])
+               for style in STYLE_POOLS for section in ("intro", "atmospheric", "outro")
+               for meter, cell in _section_picks(style, section) if _hits_per_quarter(cell) > 2.5}
+        assert bad == set()
+
+    def test_a_cell_that_blasts_by_tag_blasts_by_note(self):
+        """The plugin says BLAST when the cell has the tag, so the tag has to be
+        true for every cell that can win. The basic blast has 2 of each."""
+        for style in STYLE_POOLS:
+            for meter, cell in _section_picks(style, "blast"):
+                if "blast" in cell["tags"]:
+                    for drum in ("kick", "snare"):
+                        assert _hits_per_quarter(cell, drum) >= 1.5, (style, meter, cell["name"])
+
+
+class TestSlowSix:
+    @pytest.mark.parametrize("band", ["lord_snow", "kidcrash"])
+    @pytest.mark.parametrize("meter", [4, 3])
+    def test_the_six_beat_cycle_runs_over_the_bar_line(self, band, meter):
+        """A snare three beats after each kick, a kick three beats after each
+        snare, on every pass, in both meters."""
+        cell = CELLS[f"{band}_slow_six_{meter}_4"]
+        spine = sorted(((e[0] - 1) * meter + e[1] - 1, e[3]) for e in cell["grid"]
+                       if e[3] in ("kick", "snare") and e[4] >= 0.95)
+        beats = meter * cell["num_bars"]
+        assert spine == [(b, "snare" if b % 6 else "kick") for b in range(0, beats, 3)]
+
+    @pytest.mark.parametrize("band", ["lord_snow", "kidcrash"])
+    @pytest.mark.parametrize("meter", ["4/4", "3/4", "6/8"])
+    def test_a_short_intro_still_has_a_snare(self, band, meter):
+        """In 3/4 the 4/4 cell lost beat 4, so a 2-bar intro had no snare."""
+        with_snare = 0
+        for seed in range(20):
+            events = assemble_arrangement(band, f"2:intro@{meter}", tempo=168, seed=seed,
+                                          humanize=0.0)["events"]
+            with_snare += any(e[1] == "snare" for e in events)
+        assert with_snare >= 17
+
+    @pytest.mark.parametrize("band", ["lord_snow", "kidcrash"])
+    @pytest.mark.parametrize("bars, meter, whole", [(12, 4, True), (8, 4, False),
+                                                    (12, 3, True), (8, 3, True)])
+    def test_twelve_bars_loop_without_a_limp(self, band, bars, meter, whole):
+        """BITWIG.md tells you to loop the quiet part over 12 bars: the cycle
+        is six beats, and 8 bars of 4/4 cut it at the loop point."""
+        beats = bars * meter
+        for seed in range(10):
+            events = assemble_arrangement(band, f"{bars}:atmospheric@{meter}/4", tempo=168,
+                                          seed=seed, humanize=0.0, generative=True)["events"]
+            snares = [e[0] // DEFAULT_PPQ for e in events if e[1] == "snare"]
+            gaps = {(b - a) % beats % 6 for a, b in zip(snares, snares[1:] + snares[:1])}
+            assert (gaps == {0}) == whole
+
+
+class TestVerse:
+    def test_a_verse_blasts_only_where_blasting_is_the_groove(self):
+        """zona had no verse tag at all, so one verse in five was a bomb blast."""
+        blasting = {style for style in STYLE_POOLS
+                    for _, cell in _section_picks(style, "verse") if "blast" in cell["tags"]}
+        assert blasting == {"black_metal", "blast", "deafheaven", "liturgy"}
+
+
+class TestBlastFeel:
+    """Blasts sounded like a machine: a quarter of the strokes at exactly 127,
+    and the snare on the grid (styles/drumgen-style-dna.md wants it late)."""
+
+    @staticmethod
+    def _feel(style):
+        """Loudest kick or snare, and how late the snare is against the kick, in
+        ms, for a blast section at 40% humanize over 10 seeds."""
+        tempo, ticks = 168, {"kick": [], "snare": []}
+        loudest = 0
+        for seed in range(10):
+            result = assemble_arrangement(style, "8:blast", tempo=tempo, humanize=0.4, seed=seed,
+                                          generative=True)
+            for tick, instrument, velocity in result["events"]:
+                if instrument in ticks:
+                    ticks[instrument].append((tick + 60) % 120 - 60)
+                    loudest = max(loudest, velocity)
+        mean = {inst: sum(offs) / len(offs) for inst, offs in ticks.items()}
+        return loudest, (mean["snare"] - mean["kick"]) * 60000 / tempo / DEFAULT_PPQ
+
+    def test_a_blast_breathes_and_its_snare_is_late(self):
+        loudest, late_ms = self._feel("screamo")
+        assert loudest < 127
+        assert 2 < late_ms < 5
+
+    def test_a_burst_beat_stays_a_burst(self):
+        """Its flam (0.02 beats, 7 ms here) is in the cell, and the late snare
+        adds to it. The style guide (1B) allows 5 to 15 ms."""
+        loudest, late_ms = self._feel("liturgy")
+        assert loudest < 127
+        assert 8 < late_ms < 15
+
+    @pytest.mark.parametrize("cell, loose", [
+        ("blast_traditional", True), ("euclid_blackmetal_pulse_4_4", True),
+        ("liturgy_burst_beat", True), ("fill_blast_stutter_4_4", False), ("motorik_build", False),
+    ])
+    def test_only_a_blast_groove_gets_the_loose_timing(self, cell, loose, monkeypatch):
+        seen = []
+        real = Humanizer.humanize_timing
+
+        def spy(self, *args, blast=False, **kwargs):
+            seen.append(blast)
+            return real(self, *args, blast=blast, **kwargs)
+
+        monkeypatch.setattr(Humanizer, "humanize_timing", spy)
+        assemble(cell_name=cell, bars=2, seed=1)
+        assert any(seen) == loose
 
 
 # ── GUI pattern preview (pattern_text.py) ────────────────────────────────────

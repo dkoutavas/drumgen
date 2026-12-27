@@ -5,8 +5,10 @@ use std::time::{Duration, Instant};
 
 pub mod engine;
 mod editor;
+
 mod export;
 mod generation;
+mod jam;
 mod params;
 mod pattern;
 mod playback;
@@ -149,6 +151,34 @@ impl SlotWatch {
     }
 }
 
+/// What a press on a stored or empty pad does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Press {
+    /// Play it from the next bar.
+    Queue,
+    /// Stay on the playing pad: drop the one that waits.
+    Unqueue,
+    /// Leave the bank: the params drive playback again.
+    Leave,
+    Ignore,
+}
+
+/// An empty pad does nothing: silence would be a worse answer to a mis-hit.
+/// A second hit on the playing pad does nothing either when it comes from a
+/// MIDI pad, because a double hit in a jam must not end the jam. A mouse click
+/// there is on purpose.
+fn press(slot: i32, stored: bool, midi: bool, active: i32, queued: i32) -> Press {
+    if slot != active {
+        if stored { Press::Queue } else { Press::Ignore }
+    } else if midi {
+        Press::Ignore
+    } else if queued >= 0 {
+        Press::Unqueue
+    } else {
+        Press::Leave
+    }
+}
+
 fn classify_change(desired: &ParamSnapshot, requested: &ParamSnapshot) -> ChangeKind {
     let user_discrete = desired.style != requested.style
         || desired.bars != requested.bars
@@ -214,8 +244,8 @@ struct Drumgen {
     /// GUI-readable snapshot of the newest pattern. The audio thread publishes
     /// with try_lock (never blocks); the editor locks briefly once per frame.
     pattern_view: Arc<Mutex<Arc<Pattern>>>,
-    /// Playhead position in pattern-relative TICKS for the GUI telegraph and
-    /// horizon cursor; -1 = not playing. One relaxed store per buffer — the
+    /// Playhead position in pattern-relative TICKS for the GUI countdown and
+    /// timeline; -1 = not playing. One relaxed store per buffer — the
     /// audio thread's only extra work. The GUI derives the bar itself (and
     /// re-reduces mod its own snapshot's length, guarding the swap window).
     playhead_tick: Arc<AtomicI64>,
@@ -251,7 +281,7 @@ struct Drumgen {
     /// Pre-generated pattern per slot, owned by the audio thread. Fixed array:
     /// no allocation, and an `Arc` clone on a trigger is just a refcount bump.
     slot_patterns: [Option<Arc<Pattern>>; params::BANK_SLOTS],
-    /// Bit i = slot i needs (re)generating. Set on an epoch change or a tempo
+    /// Bit i = slot i needs (re)generating. Set on a bank change or a tempo
     /// move; cleared as requests are accepted by the worker.
     slot_dirty: u16,
     /// Subset of `slot_dirty` that must regenerate whatever the pad's meter
@@ -264,8 +294,6 @@ struct Drumgen {
     /// Requests the worker accepted but never answered (a build that panicked,
     /// a delivery dropped on a full channel) get re-requested.
     slot_watch: SlotWatch,
-    /// Last bank epoch this thread acted on.
-    bank_epoch_seen: u32,
     /// Slot currently playing, -1 = bank inactive (params drive playback).
     active_slot: i32,
     /// Slot waiting for the next bar boundary, -1 = none.
@@ -274,9 +302,20 @@ struct Drumgen {
     /// Normally 0 (patterns are anchored to the timeline); a slot switch moves
     /// it to the boundary so the new slot starts from ITS bar 1.
     origin: f64,
-
-    /// Number of styles, for the editor's Style picker wrap-around.
-    n_styles: usize,
+    /// The GUI's pattern mirror is behind `slot_patterns` and needs a re-sync.
+    slot_view_dirty: bool,
+    /// End tick of the last buffer that played — where a stop or a bank exit
+    /// closes the jam run, since neither event carries a musical position.
+    last_abs_tick: f64,
+    /// Added to a transport tick before the jam records it. A jump of the host
+    /// position moves it, so the recorded ticks count played time: with the
+    /// arranger loop on they would run backwards, and the exporter skips a
+    /// stretch that ends before it starts.
+    /// ponytail: a pad's phase after a jump is not recorded, so the export tiles
+    /// straight on. Record the jumps if a loop ever cuts a pad mid-phrase.
+    jam_shift: f64,
+    /// What the knobs played before the first pad, for the exporter.
+    jam_knobs: Option<Arc<Pattern>>,
 }
 
 impl Default for Drumgen {
@@ -284,7 +323,6 @@ impl Default for Drumgen {
         // Parse the cell library first so params can bind to the real style names.
         let gen = GenerationManager::new();
         let style_names = gen.style_names();
-        let n_styles = style_names.len().max(1);
         let params = Arc::new(DrumgenParams::new(style_names));
         let snap = ParamSnapshot {
             style: params.style.value(),
@@ -340,11 +378,13 @@ impl Default for Drumgen {
             slot_dirty: 0,
             dirty_force: 0,
             slot_watch: SlotWatch::default(),
-            bank_epoch_seen: 0,
             active_slot: -1,
             queued_slot: -1,
             origin: 0.0,
-            n_styles,
+            slot_view_dirty: false,
+            last_abs_tick: 0.0,
+            jam_shift: 0.0,
+            jam_knobs: None,
         }
     }
 }
@@ -459,8 +499,9 @@ impl Drumgen {
     }
 
     /// Leave bank mode: the params are the editing surface, so any tweak hands
-    /// playback back to them. Called from the change-detection paths.
+    /// playback back to them. The pad stops sounding, so its jam run ends too.
     fn exit_bank(&mut self) {
+        self.end_jam_run(params::JAM_END_EXIT);
         self.active_slot = -1;
         self.queued_slot = -1;
     }
@@ -470,6 +511,89 @@ impl Drumgen {
         if let Some(w) = &self.worker {
             w.log(ev);
         }
+    }
+
+    /// Close the jam run at the current position. Used when the transport
+    /// stops or a param tweak ends bank mode: both stop the pads sounding
+    /// without a musical anchor of their own, and a run left open would let
+    /// the exporter stretch the last pad over material it never played.
+    fn end_jam_run(&self, marker: u8) {
+        // No pad playing means no run to close. Logged only when a marker is
+        // pushed: a SWAP followed by a BANK EXIT or a stop with no JAM END
+        // line is how the log says a run was left open. Logging the skip too
+        // put one line on every param tweak outside the bank.
+        // The knob loop that opened the pass is a run too, but a knob tweak does
+        // not end it: `open_jam` starts it again with the new pattern. And a tweak
+        // while the transport is stopped is no gap in the jam.
+        let runs = match marker {
+            params::JAM_END_STOP => self.active_slot >= 0 || self.params.bank.jam.on_opening_knobs(),
+            _ => self.active_slot >= 0 && self.was_playing,
+        };
+        if !runs {
+            return;
+        }
+        let tick = self.jam_tick(self.last_abs_tick);
+        self.params.bank.jam.push(tick, marker);
+        self.log(worker::LogEvent::JamEnd { marker, tick });
+    }
+
+    /// A transport position on the jam's clock (see `jam_shift`).
+    fn jam_tick(&self, abs: f64) -> i64 {
+        (abs + self.jam_shift).round() as i64
+    }
+
+    /// Start a new jam at `abs`, with what plays there: the active pad, else the
+    /// knob pattern. Audio-thread safe: atomics, and the old pattern goes to the
+    /// worker's bin.
+    fn open_jam(&mut self, abs: f64) {
+        self.jam_shift = 0.0;
+        let slot = if self.active_slot >= 0 {
+            self.active_slot as u8
+        } else {
+            self.keep_jam_knobs();
+            params::JAM_KNOBS
+        };
+        self.params.bank.jam.open(self.jam_tick(abs), slot);
+        self.log(worker::LogEvent::JamOpen { slot, tick: self.jam_tick(abs) });
+    }
+
+    /// The exporter gets the knob pattern that plays now.
+    fn keep_jam_knobs(&mut self) {
+        let stale = self.jam_knobs.replace(self.current.clone());
+        if let (Some(w), Some(p)) = (&self.worker, stale) {
+            w.retire(p);
+        }
+        self.slot_view_dirty = true;
+    }
+
+    /// Sync the GUI's pattern mirror to `slot_patterns` and `jam_knobs`.
+    ///
+    /// Audio-thread safe: try_lock (a contended buffer retries next time),
+    /// `Arc` clones are refcount bumps, and every displaced pattern goes to
+    /// the worker's bin so no `free()` runs here.
+    fn publish_slot_views(&mut self) {
+        if !self.slot_view_dirty {
+            return;
+        }
+        let Ok(mut view) = self.params.bank.slot_view.try_lock() else { return };
+        for (i, seen) in view.iter_mut().enumerate() {
+            // One more than there are pads: the last is JAM_KNOBS.
+            let source = self.slot_patterns.get(i).unwrap_or(&self.jam_knobs);
+            let same = match (&*seen, source) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            };
+            if same {
+                continue;
+            }
+            if let Some(stale) = std::mem::replace(seen, source.clone()) {
+                if let Some(w) = &self.worker {
+                    w.retire(stale);
+                }
+            }
+        }
+        self.slot_view_dirty = false;
     }
 
     /// Ask the worker to (re)generate every dirty slot.
@@ -509,6 +633,7 @@ impl Drumgen {
                     if let Some(w) = &self.worker {
                         w.retire(old);
                     }
+                    self.slot_view_dirty = true;
                 }
                 self.slot_dirty &= !(1 << i);
                 self.dirty_force &= !(1 << i);
@@ -634,7 +759,6 @@ impl Plugin for Drumgen {
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         editor::create(
             self.params.clone(),
-            self.n_styles,
             self.pattern_view.clone(),
             self.playhead_tick.clone(),
         )
@@ -682,7 +806,7 @@ impl Plugin for Drumgen {
         // a slot with no pattern is a dead pad. Not the audio thread yet, so a
         // plain lock is fine. Warms even when the host claims Offline — Bitwig
         // labels its LIVE engine that way (see pump_slots).
-        self.bank_epoch_seen = self.params.bank.epoch.load(Ordering::Relaxed);
+        self.params.bank.changed.store(0, Ordering::Relaxed);
         let filled = self.params.bank.lock().filled_mask();
         // Republish which pads hold a snapshot: the trigger gate reads this, and
         // a restored project must accept a press before anything else happens.
@@ -716,7 +840,16 @@ impl Plugin for Drumgen {
         // never forwarded its input).
         let mut midi_trigger: Option<i32> = None;
         while let Some(event) = context.next_event() {
-            if let NoteEvent::NoteOn { note, velocity, .. } = event {
+            if let NoteEvent::NoteOn { note, velocity, channel, .. } = event {
+                // NEVER trigger from the drum channel. The pad range 36..51 is
+                // also the GM drum range this plugin EMITS, so a drum clip on
+                // the track — or drumgen's own output looped back — would fire
+                // pads on every kick and snare. Measured in the field: three
+                // unasked-for pattern swaps in two seconds. Pads come from a
+                // controller or the host's keyboard, which send on channel 1.
+                if channel == MIDI_CHANNEL {
+                    continue;
+                }
                 // nih-plug velocity is 0.0..1.0; a zero-velocity NoteOn is a
                 // NoteOff in disguise and must not fire a slot.
                 let slot = note.wrapping_sub(params::FIRST_TRIGGER_NOTE) as usize;
@@ -749,8 +882,10 @@ impl Plugin for Drumgen {
                 if let Some(stale) = self.slot_patterns[i].replace(p) {
                     w.retire(stale);
                 }
+                self.slot_view_dirty = true;
             }
         }
+        self.publish_slot_views();
         // A regenerated ACTIVE slot (tempo moved, or it was re-stored) takes
         // over at once, keeping its origin so the phrase does not re-phase.
         let mut bank_swapped = false;
@@ -838,7 +973,9 @@ impl Plugin for Drumgen {
             || (desired.swing - self.requested.swing).abs() > 1e-4;
         let tempo_changed = (desired.tempo - self.requested.tempo).abs() > 1.0;
 
-        let mut sent_now = false;
+        // The generation of a live request sent in this buffer. The counter itself
+        // moves on when pads are requested after it.
+        let mut sent_now: Option<u64> = None;
         match classify_change(&desired, &self.requested) {
             ChangeKind::UserDiscrete => {
                 let g = self.next_gen();
@@ -847,7 +984,7 @@ impl Plugin for Drumgen {
                 if sent {
                     self.requested = desired;
                     self.settle_remaining = 0;
-                    sent_now = true;
+                    sent_now = Some(g);
                     // The user reached for the params: playback goes back to them.
                     if self.active_slot >= 0 || self.queued_slot >= 0 {
                         self.log(worker::LogEvent::BankExit { knob: false });
@@ -868,7 +1005,7 @@ impl Plugin for Drumgen {
                 if sent {
                     self.requested = desired;
                     self.settle_remaining = 0;
-                    sent_now = true;
+                    sent_now = Some(g);
                     // Auto pads only (see `dirty_force`): the bits this adds
                     // are NOT forced, so a pending load-time or store dirty
                     // set for forced-meter pads survives it.
@@ -902,7 +1039,7 @@ impl Plugin for Drumgen {
                         self.worker.as_ref().is_some_and(|w| w.request(desired.to_request(g)));
                     if sent {
                         self.requested = desired;
-                        sent_now = true;
+                        sent_now = Some(g);
                         if knob_changed {
                             // A knob is the user; tempo alone is the host and
                             // must not kill the slot being jammed.
@@ -925,13 +1062,11 @@ impl Plugin for Drumgen {
         }
         self.last_desired = desired;
 
-        // 3b. Bank: a changed epoch means the GUI stored, cleared or restored a
-        // slot — re-generate everything rather than tracking which cell moved.
-        let epoch = self.params.bank.epoch.load(Ordering::Relaxed);
-        if epoch != self.bank_epoch_seen {
-            self.bank_epoch_seen = epoch;
-            self.mark_dirty(u16::MAX, true);
-            self.log(worker::LogEvent::Dirty { mask: u16::MAX, cause: 0 });
+        // 3b. Bank: the slots that the GUI stored, edited, cleared or restored.
+        let changed = self.params.bank.changed.swap(0, Ordering::Relaxed) as u16;
+        if changed != 0 {
+            self.mark_dirty(changed, true);
+            self.log(worker::LogEvent::Dirty { mask: changed, cause: 0 });
         }
         // Re-request any slot whose answer never came.
         let lost = self.slot_watch.tick(num_samples);
@@ -953,24 +1088,48 @@ impl Plugin for Drumgen {
             // the generation window must still take, or the pad looks dead for
             // no visible reason. The swap below simply waits for the pattern.
             let stored = self.params.bank.stored.load(Ordering::Relaxed) & (1 << slot) != 0;
-            // An empty pad and a re-press of what is already playing both do
-            // nothing — silence would be a worse answer to a mis-hit pad.
-            let accepted = stored && slot != self.active_slot;
-            if accepted {
-                self.queued_slot = slot;
+            let midi = midi_trigger.is_some();
+            let pressed = press(slot, stored, midi, self.active_slot, self.queued_slot);
+            let mut done = true;
+            match pressed {
+                Press::Queue => self.queued_slot = slot,
+                Press::Ignore => {}
+                Press::Unqueue => self.queued_slot = -1,
+                Press::Leave => {
+                    // The pad replaced the params' pattern, so ask for it again,
+                    // unless it is on its way or already waits in `pending`.
+                    let waiting = self.pending.is_some();
+                    if !waiting && sent_now.is_none() {
+                        let g = self.next_gen();
+                        if self.worker.as_ref().is_some_and(|w| w.request(desired.to_request(g))) {
+                            sent_now = Some(g);
+                        }
+                    }
+                    done = waiting || sent_now.is_some();
+                    if done {
+                        self.exit_bank();
+                    } else {
+                        // The worker is busy: press again in the next buffer.
+                        self.params.bank.trigger.store(slot + 1, Ordering::Relaxed);
+                    }
+                }
             }
-            self.log(worker::LogEvent::Trigger {
-                slot: slot as u8,
-                midi: midi_trigger.is_some(),
-                accepted,
-            });
+            if done {
+                let slot = slot as u8;
+                self.log(match pressed {
+                    Press::Unqueue | Press::Leave => {
+                        worker::LogEvent::Leave { slot, unqueued: pressed == Press::Unqueue }
+                    }
+                    _ => worker::LogEvent::Trigger { slot, midi, accepted: pressed == Press::Queue },
+                });
+            }
         }
 
         // Offline render: this thread is not real time (the host is rendering
         // as fast as it can), so wait for the pattern we just asked for instead
         // of baking the previous one into the next few buffers of the bounce.
-        if sent_now && self.offline {
-            self.await_pending(self.gen_counter);
+        if let (Some(g), true) = (sent_now, self.offline) {
+            self.await_pending(g);
         }
 
         // 4. Stopped: flush once, apply any pending swap immediately, silence.
@@ -979,6 +1138,9 @@ impl Plugin for Drumgen {
             if self.was_playing {
                 Self::flush(&mut self.active, context, 0);
                 self.was_playing = false;
+                // Close the run here: the pass is over, and the exporter needs
+                // an end for the last pad's segment.
+                self.end_jam_run(params::JAM_END_STOP);
                 self.log(worker::LogEvent::Playing(false));
             }
             // A slot armed while stopped applies at once — there is no bar to
@@ -1037,6 +1199,9 @@ impl Plugin for Drumgen {
             (Some(cur), Some(prev)) => (cur - prev).abs() > 8,
             _ => false,
         };
+        if discontinuity {
+            self.jam_shift += self.last_abs_tick - abs_tick_start;
+        }
 
         // 7. Swap in a pending pattern immediately (with a note flush) so style/
         // dice/meter changes are heard right away. A mid-bar swap is fine — the
@@ -1050,11 +1215,17 @@ impl Plugin for Drumgen {
         // and a stuck drum note is silent-but-real state the sampler holds.
         let mut need_flush = (discontinuity && !just_started) || (just_started && self.active != 0)
             || bank_swapped;
+        // A new pass is a new jam. So is another knob pattern before the first
+        // pad: the jam starts with the loop you settled on, not with the ones you
+        // tried before it.
+        let mut new_jam = just_started;
         // In bank mode a freshly generated params pattern waits in `pending`:
         // the slot is what the user asked to hear, and it takes over the moment
         // a knob move exits bank mode.
         if self.active_slot < 0 {
             if let Some(p) = self.pending.take() {
+                let same_tempo = (p.tempo - self.current.tempo).abs() <= 1.0;
+                let same_notes = p.content_key == self.current.content_key;
                 let stale = std::mem::replace(&mut self.current, p);
                 if let Some(w) = &self.worker {
                     w.retire(stale);
@@ -1062,7 +1233,18 @@ impl Plugin for Drumgen {
                 need_flush = true;
                 // Params patterns are anchored to the timeline, as before.
                 self.origin = 0.0;
+                if self.params.bank.jam.on_opening_knobs() {
+                    if same_tempo {
+                        new_jam |= !same_notes;
+                    } else {
+                        // The host moved the tempo: the same loop, baked again.
+                        self.keep_jam_knobs();
+                    }
+                }
             }
+        }
+        if new_jam {
+            self.open_jam(abs_tick_start);
         }
 
         // 7b. Bank switch, quantized to the next bar of what is playing now.
@@ -1092,6 +1274,9 @@ impl Plugin for Drumgen {
                         .clamp(0, num_samples.saturating_sub(1))
                         as u32;
                     self.queued_slot = -1;
+                    // The jam's anchor: this pad's bar 1 sits exactly here, so
+                    // the exporter can stitch segments without guessing phase.
+                    self.params.bank.jam.push(self.jam_tick(boundary), self.active_slot as u8);
                     self.log(worker::LogEvent::Swap {
                         slot: self.active_slot as u8,
                         origin: boundary as i64,
@@ -1162,6 +1347,8 @@ impl Plugin for Drumgen {
         }
 
         self.last_end_samples = pos_samples.map(|s| s + num_samples);
+        // Where a stop or a bank exit will close the jam run.
+        self.last_abs_tick = abs_tick_start + buffer_ticks;
         silence_buffer(buffer);
         ProcessStatus::Normal
     }
@@ -1229,6 +1416,78 @@ mod tests {
             form_seed: 0,
             tempo: 168.0,
         }
+    }
+
+    /// The jam opens on what plays when the transport starts, and it records
+    /// played time: the arranger loop jumps back, the record must not.
+    #[test]
+    fn the_jam_records_the_opening_part_and_played_time() {
+        let mut d = Drumgen::default();
+        d.open_jam(0.0);
+        assert!(d.params.bank.jam.on_opening_knobs());
+        d.publish_slot_views();
+        let view = d.params.bank.slot_view.lock().unwrap()[params::JAM_KNOBS as usize].clone();
+        assert!(view.is_some_and(|p| Arc::ptr_eq(&p, &d.current)), "the exporter gets the knob loop");
+
+        // A knob tweak does not close the knob loop. A stop does.
+        d.last_abs_tick = 1920.0;
+        d.was_playing = true;
+        d.exit_bank();
+        assert!(d.params.bank.jam.on_opening_knobs());
+        d.end_jam_run(params::JAM_END_STOP);
+        assert_eq!(d.params.bank.jam.snapshot()[1], (1920, params::JAM_END_STOP));
+
+        // The next pass opens on pad 1, and after 4 bars the host jumps back to 0.
+        // Leaving the pad ends its run, whoever calls exit_bank, but only once.
+        d.active_slot = 0;
+        d.open_jam(0.0);
+        d.jam_shift += 4.0 * 1920.0 - 0.01;
+        d.exit_bank();
+        d.exit_bank();
+        assert_eq!(
+            d.params.bank.jam.snapshot(),
+            vec![(0, params::JAM_OPENING), (5 * 1920, params::JAM_END_EXIT)],
+        );
+
+        // Tweaking while stopped is not a gap in the jam.
+        d.was_playing = false;
+        d.active_slot = 0;
+        d.exit_bank();
+        assert_eq!(d.params.bank.jam.snapshot().len(), 2);
+    }
+
+    /// A tempo change requests the live pattern and then every pad. The wait
+    /// must end with the live one. It used to wait for the number of the last
+    /// pad, which never comes on that channel, so it ran into its deadline.
+    #[test]
+    fn pads_requested_after_the_live_pattern_do_not_prolong_the_wait() {
+        let mut d = Drumgen::default();
+        d.worker = Some(GenWorker::spawn(d.gen_manager.take().expect("parked by default()")));
+        let sound = params::SlotGen::of(&d.params);
+        for slot in d.params.bank.lock().slots.iter_mut().take(3) {
+            *slot = Some(params::SlotSnapshot::of(sound, &d.params.bank.styles));
+        }
+        let g = d.next_gen();
+        assert!(d.worker.as_ref().unwrap().request(d.inputs(140.0, (4, 4)).to_request(g)));
+        d.mark_dirty(u16::MAX, true);
+        d.pump_slots(140.0, (4, 4));
+        assert_eq!(d.gen_counter, g + 3, "the pads took the next numbers");
+
+        let t0 = Instant::now();
+        d.await_pending(g);
+        assert!(t0.elapsed() < OFFLINE_WAIT, "waited {:?}", t0.elapsed());
+        assert_eq!(d.pending.map(|p| p.generation), Some(g));
+    }
+
+    #[test]
+    fn a_click_on_the_playing_pad_leaves_it_and_a_double_hit_does_not() {
+        let (mouse, midi) = (false, true);
+        assert_eq!(press(2, true, mouse, -1, -1), Press::Queue);
+        assert_eq!(press(2, true, midi, 0, -1), Press::Queue);
+        assert_eq!(press(2, false, mouse, 0, -1), Press::Ignore, "an empty pad");
+        assert_eq!(press(0, true, midi, 0, -1), Press::Ignore, "a double hit in a jam");
+        assert_eq!(press(0, true, mouse, 0, -1), Press::Leave);
+        assert_eq!(press(0, true, mouse, 0, 2), Press::Unqueue, "changed your mind: stay here");
     }
 
     #[test]
@@ -1333,7 +1592,7 @@ mod tests {
             form_name: String::new(),
             form_seed: 0,
         });
-        bank.bump();
+        bank.bump(1 << 1);
 
         let (gens, _, _) = plan_pump(u16::MAX, &bank.lock());
         let g = gens[1].expect("song-mode slot must produce a request");
@@ -1424,7 +1683,7 @@ mod tests {
         let styles = gen.style_names();
         let bank = params::BankShared::new(styles.clone());
 
-        // What the GUI does on STORE.
+        // What the GUI does when an empty pad is clicked.
         bank.lock().slots[0] = Some(params::SlotSnapshot {
             style_name: styles[0].clone(),
             style_index: 0,
@@ -1440,9 +1699,9 @@ mod tests {
             form_name: String::new(),
             form_seed: 0,
         });
-        bank.bump();
+        bank.bump(1);
 
-        // What the audio thread does on the epoch change.
+        // What the audio thread does when a slot changed.
         let (gens, empty, _) = plan_pump(u16::MAX, &bank.lock());
         assert!(gens[0].is_some(), "the stored slot must produce a request");
         assert_eq!(empty & 1, 0, "a filled slot is never treated as empty");

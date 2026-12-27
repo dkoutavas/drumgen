@@ -2,9 +2,10 @@ use nih_plug::params::persist::PersistentField;
 use nih_plug::prelude::*;
 use nih_plug_egui::EguiState;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::pattern::Pattern;
 use crate::worker::GenRequest;
 
 /// Pattern bank size. 16 slots = the MIDI notes 36..51 (a pad grid's bottom
@@ -51,7 +52,7 @@ pub struct SlotSnapshot {
     #[serde(default)]
     pub form: i32,
     /// The form shape's KEY ("" = Off): what the slot means. Shapes are built
-    /// in, but a key survives a reordered stepper where an index would not.
+    /// in, but a key survives a reordered table where an index would not.
     #[serde(default)]
     pub form_name: String,
     /// FORM SEED. With the shape, it regenerates the identical form.
@@ -60,6 +61,25 @@ pub struct SlotSnapshot {
 }
 
 impl SlotSnapshot {
+    /// Name what `sound` holds, so that it survives a changed library.
+    pub fn of(sound: SlotGen, styles: &[String]) -> Self {
+        Self {
+            style_name: styles.get(sound.style as usize).cloned().unwrap_or_default(),
+            style_index: sound.style,
+            humanize: sound.humanize,
+            bars: sound.bars,
+            seed: sound.seed,
+            swing: sound.swing,
+            meter: sound.meter,
+            fill: sound.fill,
+            song: sound.song,
+            song_name: song_name_for(sound.song),
+            form: sound.form,
+            form_name: form_key(sound.form).to_string(),
+            form_seed: sound.form_seed,
+        }
+    }
+
     /// The Copy projection the audio thread reads (no String, no allocation).
     pub fn gen_part(&self) -> SlotGen {
         SlotGen {
@@ -78,7 +98,8 @@ impl SlotSnapshot {
 }
 
 /// Copy-only slice of a slot, safe to memcpy off the bank mutex on the audio
-/// thread while the lock is held for a few nanoseconds.
+/// thread while the lock is held for a few nanoseconds. Also what the editor's
+/// controls show and change, whether it comes from the params or from a pad.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SlotGen {
     pub style: i32,
@@ -94,6 +115,22 @@ pub struct SlotGen {
 }
 
 impl SlotGen {
+    /// What the host params say.
+    pub fn of(params: &DrumgenParams) -> Self {
+        Self {
+            style: params.style.value(),
+            humanize: params.humanize.value(),
+            bars: params.bars.value(),
+            seed: params.seed.value(),
+            swing: params.swing.value(),
+            meter: params.meter.value(),
+            fill: params.fill.value(),
+            song: params.song.value(),
+            form: params.form.value(),
+            form_seed: params.form_seed.value(),
+        }
+    }
+
     /// Build a generation request for this slot. Mirrors
     /// `ParamSnapshot::to_request` in lib.rs.
     ///
@@ -196,6 +233,95 @@ pub fn sanitize_bank(state: BankState, styles: &[String]) -> BankState {
     BankState { slots }
 }
 
+/// How many pad switches one jam pass remembers. Past this the ring keeps the
+/// NEWEST entries — in a long pass the recent material is the jam.
+pub const JAM_CAP: usize = 64;
+
+/// Slot bytes that are not pads: they close a run.
+pub const JAM_END_STOP: u8 = 0xFF;
+/// A param tweak ended bank mode mid-pass; the pads stopped sounding there.
+pub const JAM_END_EXIT: u8 = 0xFE;
+/// Slot byte of what the knobs played before the first pad. Its pattern is the
+/// last one in `BankShared::slot_view`, after the pads.
+pub const JAM_KNOBS: u8 = BANK_SLOTS as u8;
+/// Added to the slot byte of the entry that opens a pass. Its tick is where
+/// playing started, which can be anywhere in the pattern: only this entry is
+/// anchored to the timeline and not to its own bar 1.
+pub const JAM_OPENING: u8 = 0x40;
+
+/// The live performance: what played when the pass started, then every pad
+/// switch, with the absolute tick its bar 1 landed on.
+///
+/// Written by the audio thread (two relaxed/Release stores per switch — no
+/// allocation, no lock), read by the GUI when exporting. Never persisted: a
+/// jam belongs to the pass that played it.
+pub struct JamRing {
+    /// `(abs_tick << 8) | slot_byte`. Tick is clamped at 0 (host pre-roll
+    /// reports negative positions), leaving 55 bits — ~2000 hours at 480 PPQ.
+    entries: [AtomicI64; JAM_CAP],
+    /// Entries ever written this pass; entry `i` lives at `i % JAM_CAP`.
+    /// Stored with Release AFTER its entry, so a reader that Acquires this
+    /// count sees every entry the count covers.
+    count: AtomicU32,
+}
+
+impl Default for JamRing {
+    fn default() -> Self {
+        Self {
+            entries: std::array::from_fn(|_| AtomicI64::new(0)),
+            count: AtomicU32::new(0),
+        }
+    }
+}
+
+impl JamRing {
+    pub fn pack(tick: i64, slot_byte: u8) -> i64 {
+        (tick.max(0) << 8) | slot_byte as i64
+    }
+
+    pub fn unpack(raw: i64) -> (i64, u8) {
+        (raw >> 8, (raw & 0xFF) as u8)
+    }
+
+    /// Audio-thread safe: two atomic stores, no allocation, never blocks.
+    pub fn push(&self, tick: i64, slot_byte: u8) {
+        let n = self.count.load(Ordering::Relaxed) as usize;
+        self.entries[n % JAM_CAP].store(Self::pack(tick, slot_byte), Ordering::Relaxed);
+        self.count.store(n as u32 + 1, Ordering::Release);
+    }
+
+    /// Audio-thread safe. Called at transport start: a new pass is a new jam,
+    /// and it opens with what plays there (a pad, or `JAM_KNOBS`).
+    pub fn open(&self, tick: i64, slot_byte: u8) {
+        self.count.store(0, Ordering::Release);
+        self.push(tick, slot_byte | JAM_OPENING);
+    }
+
+    /// The knobs opened this pass and no pad has played yet.
+    pub fn on_opening_knobs(&self) -> bool {
+        self.count.load(Ordering::Relaxed) == 1
+            && Self::unpack(self.entries[0].load(Ordering::Relaxed)).1 == JAM_KNOBS | JAM_OPENING
+    }
+
+    /// GUI-side: the pass so far, oldest first (at most `JAM_CAP` entries).
+    ///
+    /// Deliberately no seqlock. The workflow reads this stopped, so the only
+    /// way to catch a torn entry is exporting mid-pass, and the cost is one
+    /// re-exportable file — not worth an epoch loop on the audio thread.
+    pub fn snapshot(&self) -> Vec<(i64, u8)> {
+        let n = self.count.load(Ordering::Acquire) as usize;
+        let first = n.saturating_sub(JAM_CAP);
+        (first..n)
+            .map(|i| Self::unpack(self.entries[i % JAM_CAP].load(Ordering::Relaxed)))
+            .collect()
+    }
+
+    /// Whether more switches happened than the ring could hold.
+    pub fn truncated(&self) -> bool {
+        self.count.load(Ordering::Acquire) as usize > JAM_CAP
+    }
+}
+
 /// Everything the pattern bank shares between the GUI, the audio thread and
 /// plugin state.
 ///
@@ -209,12 +335,13 @@ pub fn sanitize_bank(state: BankState, styles: &[String]) -> BankState {
 ///     immediately. A failed try_lock just delays a background pre-generation
 ///     by one buffer.
 ///   - the atomics are the realtime channel: `trigger` GUI→audio,
-///     `active`/`queued` audio→GUI, `epoch` bumped whenever `state` changes.
+///     `active`/`queued` audio→GUI, `changed` says which slots of `state` moved.
 pub struct BankShared {
     pub state: Mutex<BankState>,
-    /// Bumped on every store/clear/state-restore; the audio thread watches it
-    /// to know a slot needs regenerating.
-    pub epoch: AtomicU32,
+    /// GUI → audio: bit i = slot i was stored, edited, cleared or restored and
+    /// needs regenerating. The audio thread takes it with `swap(0)`. One bit per
+    /// slot, so an edit to the playing pad does not wait behind the other 15.
+    pub changed: AtomicU32,
     /// GUI → audio slot trigger, as slot+1 (0 = nothing pending). The audio
     /// thread takes it with `swap(0)`.
     pub trigger: AtomicI32,
@@ -234,19 +361,30 @@ pub struct BankShared {
     /// The style list this bank resolves names against. Set once at
     /// construction, never mutated.
     pub styles: Vec<String>,
+
+    /// The live performance: what the current pass played.
+    pub jam: JamRing,
+    /// GUI-visible mirror of the audio thread's baked pad patterns, then the
+    /// knob pattern that opened the pass (`JAM_KNOBS`), so the jam exporter can
+    /// stitch them. The audio thread publishes into it with try_lock (same
+    /// contract as `pattern_view`); the GUI locks it outright, and only when
+    /// exporting.
+    pub slot_view: Mutex<[Option<Arc<Pattern>>; BANK_SLOTS + 1]>,
 }
 
 impl BankShared {
     pub fn new(styles: Vec<String>) -> Self {
         Self {
             state: Mutex::new(BankState::empty()),
-            epoch: AtomicU32::new(0),
+            changed: AtomicU32::new(0),
             trigger: AtomicI32::new(0),
             active: AtomicI32::new(-1),
             queued: AtomicI32::new(-1),
             ready: AtomicU32::new(0),
             stored: AtomicU32::new(0),
             styles,
+            jam: JamRing::default(),
+            slot_view: Mutex::new(Default::default()),
         }
     }
 
@@ -256,23 +394,23 @@ impl BankShared {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Mark the bank changed so the audio thread re-generates, and republish
-    /// which pads hold a snapshot. Call after every store, clear or restore.
-    pub fn bump(&self) {
+    /// Mark slots changed so the audio thread re-generates them, and republish
+    /// which pads hold a snapshot. Call after every store, edit, clear or restore.
+    pub fn bump(&self, slots: u16) {
         let mask = self.lock().filled_mask() as u32;
         self.stored.store(mask, Ordering::Relaxed);
-        self.epoch.fetch_add(1, Ordering::Relaxed);
+        self.changed.fetch_or(slots as u32, Ordering::Relaxed);
     }
 }
 
 /// Persist the bank with the plugin state. Restoring runs `sanitize_bank` (the
-/// library may have moved under the project) and bumps the epoch so the audio
-/// thread regenerates every restored slot.
+/// library may have moved under the project) and marks every slot changed, so
+/// that the audio thread regenerates them.
 impl PersistentField<'_, BankState> for Arc<BankShared> {
     fn set(&self, new_value: BankState) {
         let sane = sanitize_bank(new_value, &self.styles);
         *self.lock() = sane;
-        self.bump();
+        self.bump(u16::MAX);
     }
 
     fn map<F, R>(&self, f: F) -> R
@@ -351,8 +489,8 @@ pub struct DrumgenParams {
     pub bank: Arc<BankShared>,
 }
 
-/// Editor window size (logical px). 720x440 fits the horizon strip (4 bars
-/// x ~10px cells) plus the full control stack without clipping.
+/// Editor window size (logical px). 720x440 fits the full control stack and
+/// two bars of lanes without clipping.
 pub const EDITOR_WIDTH: u32 = 720;
 pub const EDITOR_HEIGHT: u32 = 440;
 
@@ -396,11 +534,11 @@ pub fn normalize_host_meter(n: i32, d: i32) -> (i32, i32) {
     }
 }
 
-/// What a STORE click captures: the pad that is PLAYING if one is, otherwise
+/// What a click on an empty pad keeps: the pad that is PLAYING if one is, otherwise
 /// the knobs. In bank mode the bank is an overlay and the knobs are not what
 /// the user hears, so storing them would capture a sound that is not playing
-/// (and the pad's own header says "PAD n"). A knob tweak exits bank mode, which
-/// is how the user says "the knobs are the sound now".
+/// (and the header says "PAD n"). So this is also how a playing pad is copied
+/// before you change it.
 pub fn store_source(
     active: i32,
     slots: &[Option<SlotSnapshot>],
@@ -427,10 +565,71 @@ pub fn fill_label(index: i32) -> String {
     }
 }
 
-/// Generated-form shapes: (stepper label, shape key in builtin.json `forms`,
-/// what it does, for the FORM hover text). Index 0 = Off. Pinned to the
+/// The styles, filed by kind of drumming for the editor's style panel:
+/// (family, [(pool name, display name, what it plays)]). The STYLE param, saved
+/// pads and file names keep the pool name, so a label can change freely.
+pub const STYLE_FAMILIES: [(&str, &[(&str, &str, &str)]); 6] = [
+    ("Screamo", &[
+        ("screamo", "Screamo", "blasts, builds and angular breakdowns"),
+        ("emoviolence", "Emoviolence", "crash blasts and sudden angular drops"),
+        ("euro_screamo", "Euro screamo", "tremolo drives, quiet builds, blast releases"),
+        ("daitro", "Daitro", "quiet build, tremolo drive, blast release"),
+        ("raein", "Raein", "melodic drive and an all-limbs groove"),
+        ("city_of_caterpillar", "City of Caterpillar", "long builds that tip into blasts"),
+    ]),
+    ("Math and jazz", &[
+        ("kidcrash", "Kidcrash", "inverted drives, tumbles, crash washes"),
+        ("lord_snow", "Lord Snow", "twinkly comping against a static wall"),
+        ("zona", "Zona", "jazz comping on hardcore, broken time"),
+        ("faraquet", "Faraquet", "displaced backbeats, 7/8 and 5/4"),
+    ]),
+    ("Post-hardcore", &[
+        ("posthardcore", "Post-hardcore", "the widest pool: driving, angular, six meters"),
+        ("fugazi", "Fugazi", "driving chorus feel in six meters"),
+        ("q_and_not_u", "Q and Not U", "busy dance-punk and angular grooves"),
+        ("drive_like_jehu", "Drive Like Jehu", "athletic, angular, explosive"),
+        ("atdi", "At the Drive-In", "busy post-punk pulse, angular turns"),
+    ]),
+    ("Post-punk", &[
+        ("post_punk", "Post-punk", "machine pulse and busier variants"),
+        ("preoccupations", "Preoccupations", "the machine pulse, kept cold"),
+        ("shame", "Shame", "machine pulse with a busy side"),
+        ("wipers", "Wipers", "the machine pulse, straight ahead"),
+    ]),
+    ("Noise and slow", &[
+        ("noise_rock", "Noise rock", "floor-tom drives, odd-meter locks"),
+        ("unwound", "Unwound", "dynamics, machine pulse, explosions"),
+        ("oxbow", "Oxbow", "floor-tom weight and eruptions"),
+        ("sonic_youth", "Sonic Youth", "motorik build and loose post-punk"),
+        ("slint", "Slint", "patient motorik, then the explosion"),
+        ("postrock", "Post-rock", "6/4 swells and long builds"),
+    ]),
+    ("Blast and metal", &[
+        ("blast", "Blast", "blast beats in four meters"),
+        ("dbeat", "D-beat", "the D-beat, and its 7/8 cousin"),
+        ("black_metal", "Black metal", "burst beats and atmosphere"),
+        ("liturgy", "Liturgy", "burst beat and pillar stabs"),
+        ("deafheaven", "Deafheaven", "shimmer blasts and slow builds"),
+    ]),
+];
+
+fn style_entry(pool: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
+    STYLE_FAMILIES.iter().flat_map(|f| f.1).find(|s| s.0 == pool)
+}
+
+/// How the editor writes a style. An unfiled pool shows its own name.
+pub fn style_label(pool: &str) -> &str {
+    style_entry(pool).map_or(pool, |s| s.1)
+}
+
+pub fn style_about(pool: &str) -> &'static str {
+    style_entry(pool).map_or("", |s| s.2)
+}
+
+/// Generated-form shapes: (layout label, shape key in builtin.json `forms`,
+/// what it does, for the layout's hover text). Index 0 = Off. Pinned to the
 /// library's `forms` list (the Python `arrangement_gen.FORMS`) by a test, so
-/// the stepper and the templates can never disagree.
+/// the editor and the templates can never disagree.
 pub const FORM_SHAPES: [(&str, &str, &str); 7] = [
     ("Off", "", ""),
     ("Verse/Chor", "verse_chorus", "intro, two verse/chorus rounds, sometimes a bridge and a last chorus, outro"),
@@ -440,11 +639,6 @@ pub const FORM_SHAPES: [(&str, &str, &str); 7] = [
     ("Maze", "maze", "a run of short, odd-length sections with fills between and meter turns"),
     ("Slow Burn", "slow_burn", "a long rise to a peak that never comes: it holds its breath and fades"),
 ];
-
-/// What a FORM index does, in words ("" for Off or out of range).
-pub fn form_about(index: i32) -> &'static str {
-    FORM_SHAPES.get(index as usize).map(|f| f.2).unwrap_or("")
-}
 
 /// Shape key for a FORM index ("" = Off or out of range).
 pub fn form_key(index: i32) -> &'static str {
@@ -463,36 +657,38 @@ fn form_label(index: i32) -> String {
     FORM_SHAPES.get(index as usize).map(|f| f.0).unwrap_or("Off").to_string()
 }
 
-/// Song structure presets: (stepper label, arrangement string). Index 0 = Off
-/// (loop mode). Strings use the engine's section vocabulary and were verified
+/// Song structure presets: (label, arrangement string, layout). The layout is a
+/// FORM_SHAPES key: the editor files each song next to the generated forms of
+/// the same shape (the grouping is docs/generated-arrangements.md's). Index 0 =
+/// Off (loop mode). The order is the SONG param's, so only ever append. Strings use the engine's section vocabulary and were verified
 /// against SECTION_PREFERENCES + the style pools (see the Song Mode design).
 /// Forms use `fill` sections and per-section meters (`@N/M`) where the record
 /// they come from does.
-pub const SONGS: [(&str, &str); 10] = [
-    ("Off", ""),
+pub const SONGS: [(&str, &str, &str); 10] = [
+    ("Off", "", ""),
     // 20 bars — the workhorse Fugazi/ATDI verse-chorus skeleton.
-    ("Verse/Chor", "2:intro 4:verse 3:chorus 1:fill 4:verse 4:chorus 2:outro"),
+    ("Verse/Chor", "2:intro 4:verse 3:chorus 1:fill 4:verse 4:chorus 2:outro", "verse_chorus"),
     // 16 bars — Daitro/City of Caterpillar: 8-bar crescendo (matches the
     // 8-bar build cells) erupting into blast, heavy landing.
-    ("Skramz Arc", "2:intro 8:build 1:fill 4:blast 1:breakdown"),
+    ("Skramz Arc", "2:intro 8:build 1:fill 4:blast 1:breakdown", "arc"),
     // 16 bars — Orchid/pg.99 start-stop stabs; silences are real dead air.
-    ("Stop/Go", "2:blast 1:silence 2:blast 1:silence 2:blast 1:silence 4:breakdown 3:chorus"),
+    ("Stop/Go", "2:blast 1:silence 2:blast 1:silence 2:blast 1:silence 4:breakdown 3:chorus", "stop_go"),
     // 20 bars — Saetia quiet-loud-quiet: fragile passage, eruption, a held
     // silence (the gasp), fragile again, full blast, decay.
-    ("Quiet/Loud", "4:atmospheric 4:drive 1:silence 4:atmospheric 4:blast 3:outro"),
+    ("Quiet/Loud", "4:atmospheric 4:drive 1:silence 4:atmospheric 4:blast 3:outro", "quiet_loud"),
     // 16 bars — Orchid eruption form: uneasy calm punched apart by silences
     // and blast bursts, a halftime weight in the middle.
-    ("Eruption", "2:atmospheric 1:silence 3:blast 2:breakdown 4:blast 1:silence 3:blast"),
+    ("Eruption", "2:atmospheric 1:silence 3:blast 2:breakdown 4:blast 1:silence 3:blast", "stop_go"),
     // 32 bars — Envy post-rock scale-build: long build, 6/8 lift, blast wall,
     // long comedown. Pair with styles that have 6/8 cells (fugazi, posthardcore).
-    ("Post-Rock", "4:intro 8:build 4:drive@6/8 1:fill 7:blast 4:atmospheric 4:outro"),
+    ("Post-Rock", "4:intro 8:build 4:drive@6/8 1:fill 7:blast 4:atmospheric 4:outro", "arc"),
     // 24 bars — black-metal blast-forward with a 7/8 tremolo passage.
-    ("Blast Fwd", "2:intro 7:blast 1:fill 4:drive@7/8 8:blast 2:breakdown"),
+    ("Blast Fwd", "2:intro 7:blast 1:fill 4:drive@7/8 8:blast 2:breakdown", "maze"),
     // 24 bars — Lord Snow logic: twinkle/burst alternation through a maze of
     // short sections, meters flipping under your feet, stops as punctuation.
-    ("Labyrinth", "2:intro 3:verse@7/8 1:fill 2:blast 3:verse@7/8 4:build 1:fill 4:blast 2:breakdown 2:outro"),
+    ("Labyrinth", "2:intro 3:verse@7/8 1:fill 2:blast 3:verse@7/8 4:build 1:fill 4:blast 2:breakdown 2:outro", "maze"),
     // 14 bars — Ampere: the whole song is the climax; in and out in a minute.
-    ("Ampere", "1:intro 3:blast 1:silence 2:blast 2:breakdown 1:fill 3:blast 1:outro"),
+    ("Ampere", "1:intro 3:blast 1:silence 2:blast 2:breakdown 1:fill 3:blast 1:outro", "stop_go"),
 ];
 
 // ── User song forms: ~/.config/drumgen/songs.txt ────────────────────────────
@@ -505,7 +701,7 @@ use std::sync::OnceLock;
 static USER_SONGS: OnceLock<Vec<(String, String)>> = OnceLock::new();
 
 /// Known section vocabulary — must match SECTION_PREFERENCES keys.
-const SECTIONS: [&str; 11] = [
+pub const SECTIONS: [&str; 11] = [
     "intro", "build", "verse", "chorus", "drive", "blast", "breakdown",
     "atmospheric", "silence", "fill", "outro",
 ];
@@ -618,7 +814,7 @@ pub fn song_str(index: i32) -> &'static str {
     }
 }
 
-/// One DICE roll: a prime stride through the 0..10000 seed space.
+/// One NEW BEAT roll: a prime stride through the 0..10000 seed space.
 /// It is a dice, so it must FEEL like one — the old seed+1 read as a counter.
 /// Chosen over real randomness on purpose: no RNG state anywhere in the GUI,
 /// the same press-path from the same start forever (determinism is a feature),
@@ -635,6 +831,115 @@ pub fn song_str(index: i32) -> &'static str {
 /// visited once before the path repeats, and no seed maps to itself.
 pub fn dice_roll(seed: i32) -> i32 {
     (seed + 7919) % 10000
+}
+
+/// PREVIOUS: the roll before this one, the same stride backwards.
+pub fn dice_unroll(seed: i32) -> i32 {
+    (seed + 10000 - 7919) % 10000
+}
+
+/// The layout after the six shapes: the user's own songs.txt lines.
+pub const MINE: i32 = FORM_SHAPES.len() as i32;
+
+/// What the SONG, FORM and FORM SEED params choose together. The host keeps
+/// three params, because saved projects and automation need them; the editor
+/// shows one choice.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Part {
+    /// No song and no form: BARS and FILL shape a loop.
+    Loop,
+    /// A hand-written song, by SONG index.
+    Written(i32),
+    /// A generated song: FORM index and FORM SEED.
+    Generated(i32, i32),
+}
+
+impl Part {
+    /// FORM wins over SONG, as in the worker's `build_pattern`.
+    pub fn of(song: i32, form: i32, form_seed: i32) -> Self {
+        if form > 0 {
+            Part::Generated(form, form_seed)
+        } else if song_str(song).is_empty() {
+            Part::Loop
+        } else {
+            Part::Written(song)
+        }
+    }
+
+    /// The layout this part is filed under: a FORM index, or MINE. 0 = a loop.
+    pub fn layout(self) -> i32 {
+        match self {
+            Part::Loop => 0,
+            Part::Written(i) => SONGS.get(i as usize).map_or(MINE, |s| form_index(s.2)),
+            Part::Generated(form, _) => form,
+        }
+    }
+
+    /// The song's name: "Skramz Arc", or shape and number for a generated one.
+    pub fn label(self) -> String {
+        match self {
+            Part::Loop => "Loop".to_string(),
+            Part::Written(i) => song_label(i),
+            Part::Generated(form, seed) => format!("{} {seed:04}", form_label(form)),
+        }
+    }
+
+    /// Where a layout opens: its first hand-written song, or its first
+    /// generated one when it has none.
+    pub fn first(layout: i32) -> Self {
+        written_in(layout).next().map_or(Part::Generated(layout, 0), Part::Written)
+    }
+
+    /// The next song in the same layout: the hand-written ones in order, then
+    /// generated ones, which never run out. None = the last of your own songs.
+    pub fn next(self) -> Option<Self> {
+        match self {
+            Part::Loop => None,
+            Part::Written(i) => {
+                let layout = self.layout();
+                written_in(layout)
+                    .find(|&s| s > i)
+                    .map(Part::Written)
+                    .or((layout != MINE).then_some(Part::Generated(layout, 0)))
+            }
+            Part::Generated(form, seed) => Some(Part::Generated(form, dice_roll(seed))),
+        }
+    }
+
+    /// `next`, backwards. Generated songs start at form seed 0, so from there
+    /// the way back leads to the hand-written ones.
+    pub fn previous(self) -> Option<Self> {
+        match self {
+            Part::Loop => None,
+            Part::Written(i) => {
+                written_in(self.layout()).take_while(|&s| s < i).last().map(Part::Written)
+            }
+            Part::Generated(form, 0) => written_in(form).last().map(Part::Written),
+            Part::Generated(form, seed) => Some(Part::Generated(form, dice_unroll(seed))),
+        }
+    }
+}
+
+/// The layouts to offer: the six shapes, and Mine if songs.txt holds a song.
+pub fn layouts() -> impl Iterator<Item = i32> {
+    (1..=MINE).filter(|&l| l != MINE || !user_songs().is_empty())
+}
+
+pub fn layout_label(layout: i32) -> String {
+    if layout == MINE { "Mine".to_string() } else { form_label(layout) }
+}
+
+/// What a layout does, in words.
+pub fn layout_about(layout: i32) -> &'static str {
+    match FORM_SHAPES.get(layout as usize) {
+        Some(shape) => shape.2,
+        None => "your own songs, from ~/.config/drumgen/songs.txt (restart the DAW to reload)",
+    }
+}
+
+/// SONG indices of the hand-written songs in a layout, in table order.
+fn written_in(layout: i32) -> impl Iterator<Item = i32> {
+    (1..n_songs() as i32).filter(move |&i| Part::Written(i).layout() == layout)
 }
 
 /// The name a snapshot stores for a SONG index ("" = Off).
@@ -732,13 +1037,19 @@ impl DrumgenParams {
             fill: IntParam::new("Fill", 2, IntRange::Linear { min: 0, max: (FILLS.len() - 1) as i32 })
                 .with_value_to_string(Arc::new(fill_label)),
 
-            song: IntParam::new("Song", 0, IntRange::Linear { min: 0, max: (n_songs() - 1) as i32 })
+            song: IntParam::new("Song", 0, IntRange::Linear { min: 0, max: n_songs() as i32 })
                 .with_value_to_string(Arc::new(song_label)),
 
             form: IntParam::new("Form", 0, IntRange::Linear { min: 0, max: (FORM_SHAPES.len() - 1) as i32 })
                 .with_value_to_string(Arc::new(form_label)),
 
-            form_seed: IntParam::new("Form Seed", 0, IntRange::Linear { min: 0, max: 9999 }),
+            // Not automatable: the pickers are clicked, and a host in automation
+            // write mode records every click as a lane that later overrides the
+            // editor. FORM SEED goes first as a trial. In VST3 a click reaches the
+            // engine only if the host sends it back, and it is not known yet
+            // whether Bitwig does that for a non-automatable parameter.
+            form_seed: IntParam::new("Form Seed", 0, IntRange::Linear { min: 0, max: 9999 })
+                .non_automatable(),
 
             editor_state: EguiState::from_size(EDITOR_WIDTH, EDITOR_HEIGHT),
 
@@ -758,6 +1069,20 @@ impl Default for DrumgenParams {
 
 #[cfg(test)]
 mod tests {
+    /// A pool that is not filed could only be reached from the host's own list.
+    #[test]
+    fn the_style_panel_files_every_style_once() {
+        let mut filed: Vec<&str> =
+            super::STYLE_FAMILIES.iter().flat_map(|f| f.1).map(|s| s.0).collect();
+        filed.sort_unstable();
+        assert_eq!(filed, crate::generation::GenerationManager::new().style_names());
+        // params.rs is outside the editor's glyph check, so keep these plain.
+        for (family, styles) in super::STYLE_FAMILIES {
+            assert!(family.is_ascii());
+            assert!(styles.iter().all(|s| s.1.is_ascii() && s.2.is_ascii()));
+        }
+    }
+
     use super::*;
 
     fn styles() -> Vec<String> {
@@ -868,27 +1193,78 @@ mod tests {
         assert_eq!(bank.stored.load(Ordering::Relaxed), 0);
 
         bank.lock().slots[0] = Some(snap("kidcrash", 1));
-        bank.bump();
+        bank.bump(1);
         assert_eq!(bank.stored.load(Ordering::Relaxed), 1, "pad 1 is triggerable");
 
         bank.lock().slots[3] = Some(snap("zona", 3));
-        bank.bump();
+        bank.bump(1 << 3);
         assert_eq!(bank.stored.load(Ordering::Relaxed), 0b1001);
 
         bank.lock().slots[0] = None;
-        bank.bump();
+        bank.bump(1);
         assert_eq!(bank.stored.load(Ordering::Relaxed), 0b1000, "a cleared pad stops firing");
+        // The two pads that moved, and no other, are regenerated.
+        assert_eq!(bank.changed.load(Ordering::Relaxed), 0b1001);
     }
 
     #[test]
-    fn restoring_the_bank_sanitizes_and_bumps_the_epoch() {
-        // The epoch bump is what makes the audio thread regenerate restored
+    fn jam_entries_pack_and_unpack_losslessly() {
+        // The ring squeezes (tick, slot) into one atomic so the audio thread
+        // writes a switch with a single store. A lossy pack would misplace a
+        // segment in the exported jam.
+        for tick in [0i64, 1, 1920, 198_720, (1i64 << 54) - 1] {
+            for byte in [0u8, 15, JAM_KNOBS | JAM_OPENING, JAM_END_EXIT, JAM_END_STOP] {
+                let (t, b) = JamRing::unpack(JamRing::pack(tick, byte));
+                assert_eq!((t, b), (tick, byte), "tick {tick} byte {byte}");
+            }
+        }
+        // Host pre-roll reports negative positions; clamp rather than corrupt
+        // the slot byte with sign bits.
+        assert_eq!(JamRing::unpack(JamRing::pack(-500, 3)), (0, 3));
+    }
+
+    #[test]
+    fn the_jam_ring_keeps_the_newest_switches() {
+        let ring = JamRing::default();
+        assert!(ring.snapshot().is_empty());
+
+        for i in 0..5i64 {
+            ring.push(i * 1920, i as u8);
+        }
+        assert_eq!(
+            ring.snapshot(),
+            (0..5i64).map(|i| (i * 1920, i as u8)).collect::<Vec<_>>()
+        );
+        assert!(!ring.truncated());
+
+        // Past capacity the recent material is the jam.
+        for i in 5..(JAM_CAP as i64 + 10) {
+            ring.push(i * 1920, (i % 16) as u8);
+        }
+        let snap = ring.snapshot();
+        assert_eq!(snap.len(), JAM_CAP);
+        assert_eq!(snap[0].0, 10 * 1920, "oldest kept entry");
+        assert!(ring.truncated());
+
+        // A new pass is a new jam, and it knows what it opened on.
+        ring.open(1920, JAM_KNOBS);
+        assert_eq!(ring.snapshot(), vec![(1920, JAM_KNOBS | JAM_OPENING)]);
+        assert!(!ring.truncated());
+        assert!(ring.on_opening_knobs());
+        ring.push(3840, 0);
+        assert!(!ring.on_opening_knobs(), "a pad took over");
+        ring.open(0, 3);
+        assert!(!ring.on_opening_knobs(), "this pass opened on a pad");
+    }
+
+    #[test]
+    fn restoring_the_bank_sanitizes_and_marks_every_slot() {
+        // The mark is what makes the audio thread regenerate restored
         // slots — without it a reopened project has snapshots but no patterns.
         let shared = Arc::new(BankShared::new(styles()));
-        let before = shared.epoch.load(Ordering::Relaxed);
         PersistentField::set(&shared, bank_with(vec![(0, snap("zona", 0))]));
         assert_eq!(shared.lock().slot(0).expect("restored").style_index, 3);
-        assert_ne!(shared.epoch.load(Ordering::Relaxed), before);
+        assert_eq!(shared.changed.load(Ordering::Relaxed), u16::MAX as u32);
     }
 
     #[test]
@@ -922,9 +1298,59 @@ mod tests {
         }
     }
 
+    /// Every built-in song names a real layout, so none is lost in the editor.
+    #[test]
+    fn every_builtin_song_has_a_layout() {
+        for (i, (name, _, key)) in SONGS.iter().enumerate().skip(1) {
+            assert!(form_index(key) > 0, "{name} names no layout: {key:?}");
+            assert_eq!(Part::Written(i as i32).layout(), form_index(key));
+        }
+        // A songs.txt line sits past the built-in table: it is filed under Mine.
+        assert_eq!(Part::Written(SONGS.len() as i32).layout(), MINE);
+    }
+
+    /// Walking a layout with the arrows reaches every hand-written song once,
+    /// then generated ones, and the way back is the same way.
+    #[test]
+    fn the_arrows_walk_a_layout_there_and_back() {
+        let mut met = Vec::new();
+        for layout in 1..MINE {
+            let mut walk = vec![Part::first(layout)];
+            for _ in 0..6 {
+                walk.push(walk.last().unwrap().next().expect("a shape never runs out"));
+            }
+            assert!(walk.iter().all(|p| p.layout() == layout), "{walk:?}");
+            assert_eq!(walk[0].previous(), None, "the first one has nothing before it");
+            for pair in walk.windows(2) {
+                assert_eq!(pair[1].previous(), Some(pair[0]), "{walk:?}");
+            }
+            met.extend(walk.iter().filter_map(|p| match p {
+                Part::Written(i) => Some(*i),
+                _ => None,
+            }));
+        }
+        met.sort_unstable();
+        assert_eq!(met, (1..SONGS.len() as i32).collect::<Vec<_>>());
+        // Slow Burn has no hand-written song and opens on a generated one.
+        assert_eq!(Part::first(form_index("slow_burn")), Part::Generated(form_index("slow_burn"), 0));
+    }
+
+    /// The editor must name the same source the worker builds from.
+    #[test]
+    fn a_form_wins_over_a_song_and_off_is_a_loop() {
+        assert_eq!(Part::of(0, 0, 42), Part::Loop);
+        assert_eq!(Part::of(3, 0, 42), Part::Written(3));
+        assert_eq!(Part::of(3, 2, 42), Part::Generated(2, 42));
+        // The SONG param's range ends one past the last song.
+        assert_eq!(Part::of(n_songs() as i32, 0, 0), Part::Loop);
+        for seed in [0, 1, 2080, 2081, 7919, 9999] {
+            assert_eq!(dice_unroll(dice_roll(seed)), seed);
+        }
+    }
+
     #[test]
     fn every_builtin_song_passes_the_strict_validator() {
-        for (name, arr) in SONGS.iter().skip(1) {
+        for (name, arr, _) in SONGS.iter().skip(1) {
             assert!(valid_arrangement(arr), "builtin preset {} failed validation", name);
         }
     }
@@ -1023,6 +1449,24 @@ mod tests {
         SlotSnapshot { seed: 77, ..snap(name, 0) }
     }
 
+    /// The editor edits a pad as numbers and writes it back by name. Nothing
+    /// may get lost on the way, or an edit would change more than you touched.
+    #[test]
+    fn a_pad_survives_the_round_trip_through_the_editor() {
+        let styles = styles();
+        let form = form_index("maze");
+        let sound = SlotGen {
+            style: 3, humanize: 0.7, bars: 6, seed: 4902, swing: 0.2,
+            meter: 2, fill: 1, song: 1, form, form_seed: 35,
+        };
+        let pad = SlotSnapshot::of(sound, &styles);
+        assert_eq!(pad.gen_part(), sound);
+        assert_eq!((pad.style_name.as_str(), pad.form_name.as_str()), (styles[3].as_str(), "maze"));
+        // A project reload resolves the names again and lands on the same sound.
+        let back = sanitize_bank(bank_with(vec![(0, pad.clone())]), &styles);
+        assert_eq!(back.slot(0), Some(&pad));
+    }
+
     #[test]
     fn store_copies_the_playing_pad_not_the_knobs() {
         let mut slots = vec![None; BANK_SLOTS];
@@ -1043,7 +1487,7 @@ mod tests {
         assert_eq!(store_source(99, &slots, || snap("knobs", 1)).style_name, "knobs");
     }
 
-    /// The FORM stepper and the templates in builtin.json are two lists that
+    /// The editor's layouts and the templates in builtin.json are two lists that
     /// must name the same shapes in the same order.
     #[test]
     fn form_shapes_match_the_library() {

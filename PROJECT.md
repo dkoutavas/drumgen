@@ -72,11 +72,33 @@ box. Public repo, free CI, no accounts, no telemetry, no services.
 
 Determinism as a feature. Same seed + same settings = the exact same
 notes, forever. A groove you loved is recoverable by writing down a number.
+(Broken once on purpose, 2026-12-27: songs with a loan or a blast changed.
+A change like that must spare loops where it can, and say so.)
 
 Taste is data. The cell library is a curated vocabulary rather than a dataset.
 The author's ear is the training signal, applied at authoring time.
 
-## 4. Where it stands (2026-10-12)
+## 4. Where it stands (2026-12-27)
+
+The work of 2026-12-27 is on `main`, merged on that evening with
+[PR #3](https://github.com/dkoutavas/drumgen/pull/3) after the author used it in
+Bitwig. It holds the simpler editor (one LOOP / SONG switch, pads you edit in place, one
+timeline), PEAK for a blast section that does not blast, looser blasts,
+borrowed quiet cells for songs (`docs/label-and-style-review.md`), and the
+first quiet cells measured on records with brainsnares. SAVE JAM starts with
+the loop you started on, and Lord Snow has its own loud chorus.
+
+The author used the new editor in Bitwig and liked a Lord Snow song with the
+4/4 quiet cell. The final build ran in Bitwig on the same evening. In one pass,
+the author switched through five pads, changed them about 30 times while they
+played, and saved the jam eight times. The log shows no error. §8 lists what is
+still open.
+
+The goal of the next sessions is to jam a Kidcrash or Lord Snow song: one loop,
+a quiet part, a heavy part and a break on four pads (`BITWIG.md`), both hands on
+the guitar. A button that makes the next part was considered and dropped. Each
+direction has one groove per band, so three prepared pads do the same. More
+loud and broken-down grooves add more than a control does.
 
 The last tag is v0.2.0 (2026-07-26): the hardening batch, the vocabulary
 work, kidcrash/lord_snow, and the dice roll, merged after the author's
@@ -84,10 +106,22 @@ listening pass (the final dice commit was waived onto the tag on his call,
 covered by the permutation + audibility tests). CI builds Linux / Windows /
 macOS artifacts and cuts the GitHub Release from a tag.
 
-`main` has since taken `plugin-hardening` (the 2026-08-01 session below), the
-2026-10-02 review pass, and the 2026-10-12 no-DAW session ([PR #1](https://github.com/dkoutavas/drumgen/pull/1), merged after
-green CI on all three platforms). Much of that is still unheard (§8); v0.3.0
-gets tagged after the listen.
+Before that, `main` took the 2026-10-12 no-DAW session ([PR #1](https://github.com/dkoutavas/drumgen/pull/1)
+and PR #2, merged after green CI on all three platforms). It also holds the
+2026-10-02 review pass and the first part of the 2026-08-01 session below. Much
+of that is still unheard (§8).
+
+On 2026-10-18 the author's ears signed off the 2026-08-01 build's loop-wrap
+fix in Bitwig (drums held through a loop region wrapping a pad switch), and
+`plugin-hardening` took `main` back. Two things had been built twice while
+the branch sat: generated forms (main's FORM / FORM SEED kept, with its
+Python mirror and cross-engine fixture; the branch's plugin-only "Gen" song
+entry and `composer.rs` dropped) and the silence-behind-the-anchor bug
+(main's `window_start` kept, which wraps a negative position periodically;
+the branch's ear-verified `rewind_origin` dropped as redundant, so the loop
+wrap is back on the listen list). The branch's own contribution came across
+intact: the jam recorder (`jam.rs`, SAVE JAM with a cue sheet) and a guard
+that keeps drum-channel MIDI from triggering pads.
 
 The 2026-08-01 session shipped three things on `plugin-hardening`, all
 verified in Bitwig (the last one via the session log, not screenshots):
@@ -98,7 +132,8 @@ verified in Bitwig (the last one via the session log, not screenshots):
 - The pattern bank: 16 pads, each a stored param snapshot with a
   pre-generated pattern. MIDI notes 36–51 or pad clicks switch playback on
   the next barline. A host time-signature flip re-bakes Auto pads and keeps
-  the playing pad; only a user tweak exits the bank.
+  the playing pad. The editor changes a playing pad in place, and a click on
+  that pad (or a host-side param change) leaves the bank.
 - The session log at `~/drumgen_output/drumgen.log`: one line per decision
   (trigger, swap, bank exit, dirty cause, each generation). Field debugging
   now reads a text file instead of annotated screenshots.
@@ -108,14 +143,14 @@ arcs work, zona grooves after a phrasing rework, the kidcrash style is
 "awesome" (the mined-to-authored pipeline works), pad switching lands on the
 barline both directions, and a generated `atdi` take rendered to a correct
 PDF drum chart — the notation chain is proven end-to-end. lord_snow reads as
-"pretty confined": three cells don't span Erik Anderson's range yet; widen
-it as more Lord Snow material gets mined.
+"pretty confined": three cells don't span Erik Anderson's range yet (songs
+also play a quiet and a loud one since 2026-12-27); widen it as more Lord Snow material gets mined.
 
-Scale: 121 cells (32 probability grids, 5 Euclidean, 26 fills) across 30
+Scale: 126 cells (37 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
-forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
-Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 520 Python + 160 Rust tests green.
+forms plus unlimited user forms plus 6 generated-form shapes, ~12,400 lines of
+Rust (plugin + engine), ~5,800 lines of Python engine/tools plus 4,400 of
+cells, 555 Python + 196 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -135,7 +170,8 @@ without ears" where a Linux box could, and built what needs no host:
   ends `await_pending` at once (`Published::Failed`).
 - Corpus blockers: auto-tagging detects `quiet` and `build`, and every style
   pool is reachable by an import tag.
-- Four intro/outro sketch cells, in no pool until heard.
+- Four intro/outro sketch cells, in no pool. Songs borrow them since
+  2026-12-27 (`SECTION_LOANS`).
 - Two editor glyphs no font had (the DICE die, the telegraph arrow) drew as
   boxes; found by the screenshots, fixed, and guarded by a test.
 
@@ -152,7 +188,8 @@ after a project load, an unanswered pad build was never retried, a hit on a
 buffer seam could fire twice or never, SONG in a pad was an index into an
 editable file, and the step grid clamped at 24 columns. The cause of the 2 FAIL
 and 32 WARN `validate_midi --full` had been reporting while pytest read green
-was the first two; it is clean now and CI runs it.
+was the first two; it is clean now. CI runs the quick
+mode, `--full` is for a run by hand.
 
 ### Feature inventory
 
@@ -170,7 +207,7 @@ was the first two; it is clean now and CI runs it.
 | Meter | a promise, never a filter: host time signature followed live in Auto; forced 3/4 · 4/4 · 5/4 · 6/4 · 6/8 · 7/8; per-section `@N/M`; fallback cells adapt to the requested bar |
 | Pattern bank | 16 pads (MIDI notes 36–51 + GUI), stored param snapshots (song and form included), bar-quantized switching, persists with the project, patterns regenerate from seeds |
 | Session log | `~/drumgen_output/drumgen.log`: one line per decision (triggers, swaps, bank exits, dirty causes, generations), every song or form as a `songs.txt` line |
-| GUI | 8-bit (Sweetie-16 + Press Start 2P), 720×440 resizable, FORM + FORM SEED, horizon strip w/ sweeping playhead cursor, telegraph countdown, bank row, step grid, pageable bars |
+| GUI | 8-bit (Sweetie-16 + Press Start 2P), 720×440 resizable, one LOOP / SONG switch (songs filed under six layouts), NEW BEAT + PREVIOUS, bank row, countdown line, one timeline of coloured sections w/ playhead, lanes for this bar and the next (height = loudness) |
 | Export | SAVE .MID (hand-rolled SMF, file named after the song or form) + `on_save` hook → auto MusicXML score |
 | No-DAW checks | Streamlit smoke test, before/after audio renders, cell and form auditions, plugin editor screenshots (`scripts/`) |
 | Notation | `notation.py` → MusicXML → MuseScore 4 (installed via Flatpak) → PDF |
@@ -218,12 +255,12 @@ in the engine, so the engine stays a faithful port.
 ```bash
 # Python side
 source .venv/bin/activate
-python -m pytest test_drumgen.py -q          # 520 tests
+python -m pytest test_drumgen.py -q          # 555 tests
 python validate_midi.py                      # pipeline sanity
 python export_cells.py                       # after ANY cell_library.py edit
 
 # Rust side
-cd plugin && cargo test                      # 160 tests
+cd plugin && cargo test                      # 196 tests
 ./build-linux.sh                             # → ~/.vst3 + ~/.clap
 
 # Then: restart Bitwig (a loaded .so stays in memory), re-add the device.
@@ -308,8 +345,82 @@ Use it for anything ambiguous or risky; it earns its cost.
 
 ## 8. Open threads
 
-Awaiting the author's ears. Tests are green and the data files are current,
-but none of this has been heard.
+### Next session
+
+1. Know how the pads get used. In the first real session (2026-12-27), the author
+   tried styles and whole songs on the pads. `Quiet` played on one pad, and
+   `Heavy` and `Break` did not play. For later sessions, read
+   `~/drumgen_output/drumgen.log`: `SWAP -> pad` is a switch, `bank edited` is a
+   change on a pad. Count only sessions with a `JAM START` line, because older
+   builds never wrote one.
+2. Start a new branch from `main`. Do not continue on `plugin-hardening`.
+3. Close the two gaps of SAVE JAM. `docs/save-jam-gaps.md` has the plan:
+   - A save while the transport plays gives the last part the wrong length: 25
+     bars in place of 42. This is a small correction. Do it first.
+   - A pad that changes during the jam has its last sound in the whole file. The
+     author must choose an option before you write code.
+4. If the three parts get used, write one breakdown for Lord Snow and one for
+   Kidcrash:
+   - Measure the loud, slow bars in the brainsnares data (`work/bars/`) or in
+     the mined cells with the tag `breakdown`, then write the cell by hand.
+   - Name the cell in `SECTION_LOANS` under `breakdown`, and not in a pool,
+     because a longer pool changes saved loops. 4/4 is enough to start.
+   - All songs of that style then play the new breakdown, also saved ones. This
+     is intended. Change the names in `test_the_three_parts_to_jam_on` with it.
+5. Correct three small code faults. They need no listening:
+   - `grid_cells` in `editor.rs` draws an early downbeat in the bar before
+     (item 5 of the 2026-08-01 queue). Look at it with `scripts/editor-shots.sh`.
+   - `midi_reader.py --retag` erases hand-made tags, for example `mined` and
+     band names. The place is `cmd_retag`, because the GUI also calls
+     `auto_tag_cell`. Add a test, then remove the warnings in `README.md` and
+     `CLAUDE.md`.
+   - `app.py` still detects WSL by `/mnt/c`. Use `is_wsl` in
+     `platform_paths.py`, and run `scripts/gui-smoke.py`.
+6. Ask the author for one more decision: five cells change their HUMANIZE amount from
+   bar to bar (`humanize_per_bar`). The export drops that field, so the plugin
+   plays them with one even feel. A correction changes the feel of saved loops.
+
+The tag v0.3.0 is not set. A tag publishes a release, so it needs a yes from the
+author (item 6 of the 2026-08-01 queue).
+
+### Waiting for the author's ears
+
+Tests are green and the data files are current. Each entry says what was heard.
+
+From 2026-10-18 (the merge that brought the jam recorder across):
+
+- The jam recorder: build two or three pads, play, switch pads a few times,
+  stop, SAVE JAM. The `.mid` must be one clip with each pad tiled across its
+  span and every switch on a barline; the `.txt` next to it must list the
+  meter changes in order. A stop or a bank exit must close the run.
+- Loop wrap behind a pad switch, again: the 2026-08-01 fix the ears passed
+  was replaced by main's `window_start`. The same loop region must hold in
+  both directions, and stop → relocate before the switch point → play must
+  sound from bar 1 (the origin re-anchors to the timeline on start).
+- The drum-channel MIDI guard: notes on the drum channel must not fire pads.
+
+From 2026-12-27 (editor simplification, steps 1 to 4 of 5; used in Bitwig since
+that day, these questions are open):
+
+- LOOP / SONG in Bitwig: is every hand-written song under the layout where you
+  look for it? Does SONG after LOOP come back to the song you left?
+- One click on a layout can write two host params (Song and Form). Does one
+  undo in Bitwig take you back, or two?
+- Keep by clicking an empty pad: does a stray click in a jam bother you?
+- The timeline: can you read the countdown from where you stand with the
+  guitar? Do you miss the four-bar strip or the `?` panel?
+- Blasts: are they loose or sloppy? The knobs are `BLAST_SNARE_LATE_MS` and
+  `BLAST_JITTER` in both humanizers. HUMANIZE scales both, and it no longer
+  pushes strokes into the 127 ceiling, so try it above 40%.
+- PEAK: does the word tell you enough?
+- FORM SEED is `.non_automatable()` as a trial. nih-plug's VST3 wrapper changes
+  a param during audio only when the host sends the edit back, and nobody has
+  seen yet whether Bitwig does that for a non-automatable one. The session log
+  answers it: `form=N:SEED` must move in a session where ▶ steps through
+  generated songs. If it moves, do the same for the other seven pickers
+  (style, seed, song, form, meter, bars, fill). If it does not, remove the
+  flag. The reason for the flag: `test drumgen` replayed recorded Seed, Meter
+  and Song lanes at every play for months, and it looked like a plugin bug.
 
 From 2026-10-12 (renders were sent with listening sheets; regenerate them
 with the scripts in §6):
@@ -317,17 +428,35 @@ with the scripts in §6):
 - Generated forms by ear (`scripts/audition_forms.py`): does each shape
   read as its name? Taste calls: is a meter turn at the Arc's peak a lift or a
   stumble, and is Slow Burn's missing payoff tension or anticlimax?
-- FORM in Bitwig: the stepper and the FORM SEED box (click rolls, drag
-  scrubs), a pad that stores a form surviving a project reload, a host meter
+- Generated songs in Bitwig: ▶ past the hand-written ones, a pad that stores a form surviving a project reload, a host meter
   flip under Auto re-baking a form pad, and the `SONG` line in the log.
 - The four intro/outro sketch cells (`scripts/audition_cells.py`): keep,
-  rework or drop, and whether each joins its pools (see the matrix below).
-- DICE now reads `DICE` and the telegraph arrow is `▶`: check both at
-  Bitwig's scale.
+  rework or drop? Songs of 14 plugin styles open and end on them since 2026-12-27, so
+  normal use answers it. To drop one, change its line in `SECTION_LOANS`.
+- `lord_snow_slow_six_4_4` (2026-12-27): the quiet stretch of Shrine Of Azura
+  (*Riften*), measured from the stems (one snare every six ride strokes, the
+  kick halfway) and then written by hand. Songs of `lord_snow` open, rest and
+  end on it, in place of `feedback_wash_outro_4_4`. Heard in Bitwig on
+  2026-12-27 in a Lord Snow song, and it stays. In 3/4 and 6/8 the meter
+  adapter cut beat 4 and the snare with it, so songs there now play
+  `lord_snow_slow_six_3_4`. That one is not heard yet.
+- `kidcrash_slow_six_4_4` and `_3_4` (2026-12-27): the same six-beat cycle from
+  the ending of Space Between Mountains (*Snacks*), but busy before the snare
+  and open after it. Songs of `kidcrash` open, rest and end on it, in place of
+  `euro_bell_intro_4_4`. Not heard yet.
+- `lord_snow_crash_drive_4_4` (2026-12-27): the chorus of `lord_snow` songs, in
+  place of `lord_snow_static_wall`, which the verse can pick too. Written by
+  hand after 13 loud bars that Shrine Of Azura and Dark Cloud share: crash in
+  eighths, snare on 2 and 4, kick in pairs, and one kick right after the snare
+  on 4. It played in Bitwig on 2026-12-27, and the author gave no verdict yet.
+- SAVE JAM from the first loop (2026-12-27): used in Bitwig on the same evening.
+  The file holds the opening loop, and each finished part has the played number
+  of bars (12, 63, 31, 28 and 6). The last part does not, see "Next session". A
+  jam with the arranger loop on is not tried yet.
+- The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.
-- The help pass: hover texts at Bitwig's scale and tooltip delay, and the
-  `?` overlay. Does it explain the bank to someone who has not used it?
+- The help pass: hover texts at Bitwig's scale and tooltip delay.
 
 From 2026-10-02:
 
@@ -337,9 +466,9 @@ From 2026-10-02:
   the figure, instead of playing at double speed. This one is a taste call.
 - Store two pads, one with a forced meter, save, reopen: both play. Jam, stop,
   rewind, play: sound from bar 1. Loop a region across a pad switch.
-- STORE while a pad plays copies that pad. Drag a knob: one undo step.
+- Clicking an empty pad while a pad plays copies that pad. Drag a knob: one undo step.
 - Playback across a tempo ramp; a host in 9/8 or 12/8 under Auto; a 7/4 bar in
-  the step grid.
+  the lanes.
 - Open question, not a bug report: drumgen consumes the track's incoming notes
   as pad triggers and forwards none. Check that finger-drumming through the
   chain behaves the way you want.
@@ -370,14 +499,14 @@ source says; one licence for the whole repo keeps the two consistent.
 
 The 2026-08-01 queue, in order:
 
-1. Does Bitwig apply the meter map on `.mid` import? SAVE .MID embeds every
-   time-signature change. Drag a song-mode take into the arranger and look
-   at the ruler. If Bitwig applies it, "slide the jam into the grid" is
-   already solved with zero code.
+1. ~~Does Bitwig apply the meter map on `.mid` import?~~ No, it drops the
+   time-signature changes. So SAVE JAM writes a `.txt` cue sheet with the
+   bars where you enter them into the ruler.
 2. ~~GUI help pass~~ built 2026-10-12: every control's hover names its state
    and what a click does (greyed-out ones say why), pad hovers name what the
    pad holds, and a `?` overlay explains build-then-jam with the pad colour
-   legend. Seen via `scripts/editor-shots.sh`; the test is whether the next
+   legend. The overlay went on 2026-12-27, when keeping a pad became one click.
+   Seen via `scripts/editor-shots.sh`; the test is whether the next
    person to meet the bank gets it without being told.
 3. ~~Generated arrangements~~ built 2026-10-12 (CLI, engine port, plugin
    controls, bank), see `docs/generated-arrangements.md`. What is left is the
@@ -391,10 +520,17 @@ The 2026-08-01 queue, in order:
    once instead of stalling 500 ms. It remains a real-time violation by
    design; removing it needs a reliable live/offline signal Bitwig does not
    give.
-5. Editing a stored pad means trigger → tweak (exits bank) → re-store. If
-   that grates mid-jam, add a "recall pad to knobs" gesture.
-6. Tag v0.3.0 once the listen lists above are signed off (`plugin-hardening`
-   and the 2026-10-12 work are already on `main`): bump `plugin/Cargo.toml`
+5. ~~Editing a stored pad means trigger → tweak (exits bank) → re-store~~ built
+   2026-12-27: the controls edit the playing pad, UNDO EDITS goes back. SAVE JAM
+   exports each pad as it is at that moment, so an edit in mid-jam changes that
+   pad in the whole export. If that matters, the ring must store patterns.
+   A stretch that the knobs play after a pad is still not in the file, and the
+   cue sheet says so.
+   The two-bar view draws a downbeat that lands a hair early as the last
+   sixteenth of the bar before (`grid_cells`). Sections that push, such as a
+   chorus, show it often. The notes are right.
+6. Tag v0.3.0 when the author says yes. The merge into `main` is done. Open entries in the lists above do not block it if the author
+   accepts them: bump `plugin/Cargo.toml`
    from `0.3.0-dev` and tag (CI refuses a tag that disagrees with it).
 
 ### The vocabulary matrix (measured 2026-07-25, the live problem)
@@ -404,7 +540,9 @@ and Song Mode asks for the second. Coverage of a section = "some cell in the
 pool carries one of that section's `SECTION_PREFERENCES` tags"; where none
 does, `get_cell_for_section` picks at random from the pool. That is why an
 `unwound` BLAST section played `slint_explosion`, correct engine behaviour
-(it is the most intense cell Unwound owns), wrong-looking label.
+(it is the most intense cell Unwound owns), wrong-looking label. Since
+2026-12-27 the screen says PEAK there: BLAST appears only over a cell that
+blasts (`docs/label-and-style-review.md`).
 
 Coin-flip pairs: 128/288 (44%) → 96/288 (33%) after the breakdown work →
 80/270 (30%) re-measured 2026-10-12 over the 30 plugin pools (aliases are
@@ -421,17 +559,21 @@ exported once, so 270 pairs). Weighted by what the 9 shipped song forms demand:
 The intro/outro gaps are four families: DC/post-hardcore (posthardcore,
 fugazi, q_and_not_u, drive_like_jehu, atdi), post-punk (post_punk,
 preoccupations, shame, wipers), raein and faraquet, and blast/dbeat/liturgy
-(+ lord_snow for outro). One sketch per family was authored 2026-10-12
+(+ lord_snow for outro). Lord Snow and Kidcrash have their own cells since
+2026-12-27. One sketch per family was authored 2026-10-12
 (`dc_pulse_intro_4_4`, `motorik_pulse_intro_4_4`, `euro_bell_intro_4_4`,
-`feedback_wash_outro_4_4`). They are in the library but in NO pool, awaiting
-the author's ears (`scripts/audition_cells.py` renders them; in a song each
-wins intro and outro and nothing else). Joining pools would close the intro
-and outro gaps for every pool listed, and also re-map which cell each seed
-picks in plugin loop mode for those styles.
+`feedback_wash_outro_4_4`). They are in NO pool, because joining one re-maps
+which cell each seed picks in loop mode. Since 2026-12-27 songs borrow them,
+and existing quiet cells for build and atmospheric, through `SECTION_LOANS`.
+With that, every intro, build, atmospheric section and outro plays a fitting
+cell in every meter, except a zona build in 7/8, which keeps its own groove.
+The table above is the pools alone. A cell written for one style still beats a
+shared one: write it, add it to the pool, remove the loan.
 
-Blast is *partly correct by design* — a good share of its 11 are styles that
-shouldn't blast. Intro and outro are the honest next targets: sparse,
-deconstructing material most pools genuinely lack.
+Blast is settled: 12 styles blast in every meter (four of them through a loan,
+see `SECTION_LOANS`), and 18 do not and say PEAK. Intro and outro have loans, but two to
+five styles share each borrowed one: sparse, deconstructing material of their own is
+still the honest next target.
 
 Two cheap fixes were measured and rejected — do not re-propose them:
 appending each section's own name to its preference list changes 4 picks of 288
@@ -440,7 +582,7 @@ mechanical density-based tag pass only reaches 117 while zeroing the two
 sections that were already healthiest. The gap is arc vocabulary; that means
 authoring cells.
 
-19 groove cells are functionally mute — no preference tag at all, so they
+17 groove cells are functionally mute — no preference tag at all, so they
 score 1 against a tagged sibling's 4 and can never win a section. For
 `faraquet` and `math` it is their entire pool, which is why those two pick at
 random everywhere. Ratcheted by a test; drive it down, never up.
@@ -452,17 +594,15 @@ question as "unwound shouldn't blast", and it is the author's.
 
 Queued, gated on need:
 - Intro/outro cells for the pools that lack them (the intro/outro rows
-  above): four sketches exist, one per family; their verdict decides whether
-  the rest get authored in that shape. Generated forms lean on intro, outro
-  and atmospheric sections, so these gaps now show in every form, not just
-  the nine shipped songs (a posthardcore Arc landed its atmospheric close on
-  `slint_explosion`).
-- Tagging the 19 mute cells. Cheap, but measured as low-yield on its own;
+  above): four sketches exist, one per family, and songs borrow them; their
+  verdict decides whether the rest get authored in that shape.
+- Tagging the 17 mute cells. Cheap, but measured as low-yield on its own;
   worth doing alongside authoring rather than in place of it.
 - Corpus stage: two of its three blockers are closed (2026-10-12).
   `auto_tag_cell` now detects `quiet` and `build`/`crescendo` (thresholds pinned
   to authored cells), so imported material can win intro, build, atmospheric
-  and outro sections in the CLI/GUI; and `TAG_TO_POOLS` reaches every pool
+  and outro sections in the CLI/GUI (not where the style has a loan: remove the
+  `SECTION_LOANS` entry first); and `TAG_TO_POOLS` reaches every pool
   (style-name tags such as `zona`, `fugazi`, `raein`, applied by hand like the
   mined cells' provenance tags). The third stays by design: `export_cells.py`
   keeps imported cells out of the plugin, so Song Mode in the plugin only ever
@@ -499,12 +639,14 @@ code, commits, and security notes) and ponytail (laziest working
 solution). Both are hook-enforced, honor them.
 
 His guitar context, for pairing suggestions: tuning B–G♯–C♯–F♯–B–D♯,
-mathy dissonant riffing, labyrinthine forms, currently in a fertile writing
-week and using the tool to write for a real band.
+mathy dissonant riffing, labyrinthine forms. He builds songs from loops first
+and gives the drums to a human drummer later.
 
 ---
 
 *Documentation map: `README.md` (install + usage), `CLAUDE.md` (repo
 conventions, commands, architecture detail), `BITWIG.md` (wiring, recording,
-yabridge), `NOTATION.md` (drummer handoff), `docs/generated-arrangements.md` (song forms: design and decisions, built), `styles/drumgen-style-dna.md`
+yabridge), `NOTATION.md` (drummer handoff), `docs/generated-arrangements.md` (song forms: design and decisions, built),
+`docs/label-and-style-review.md` (labels, loans and blasts: the reasons, built),
+`docs/save-jam-gaps.md` (two gaps of SAVE JAM: a plan, not built), `styles/drumgen-style-dna.md`
 (genre rhythmic vocabulary reference).*
