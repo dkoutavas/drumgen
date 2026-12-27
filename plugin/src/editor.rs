@@ -708,7 +708,7 @@ fn bank_row(
                         Err(e) => format!("JAM SAVE FAILED: {e}"),
                     }
                 }
-                None => "JAM: nothing recorded yet — press play first".to_string(),
+                None => "JAM: nothing to save — press play first".to_string(),
             };
         }
 

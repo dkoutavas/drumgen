@@ -17,9 +17,7 @@
 use std::sync::Arc;
 
 use crate::engine::assembler::consolidate_time_signatures;
-use crate::engine::midi_math::{self, TimeSigEntry, NOTE_DURATION};
-#[cfg(test)]
-use crate::engine::midi_math::PPQ;
+use crate::engine::midi_math::{self, TimeSigEntry, NOTE_DURATION, PPQ};
 use crate::params::{JAM_END_EXIT, JAM_END_STOP, JAM_KNOBS, JAM_OPENING};
 use crate::pattern::{content_key, finalize_events, MidiEvent, Pattern};
 
@@ -34,6 +32,11 @@ pub struct JamSegment {
     /// Distinct meters this stretch plays, in order.
     pub meters: Vec<(i32, i32)>,
 }
+
+/// How far past a barline a stretch can end without a bar of its own. A jump of
+/// the host position lands within an audio buffer, not on the exact tick, and one
+/// tick too many used to mean one bar too many.
+const SEAM: i64 = PPQ / 8;
 
 fn is_end_marker(byte: u8) -> bool {
     byte == JAM_END_STOP || byte == JAM_END_EXIT
@@ -79,12 +82,9 @@ fn pass_stretches(entries: &[(i64, u8)]) -> Vec<Stretch> {
 /// Whether a pass dropped out of bank mode at least once (the cue sheet says
 /// so, because the exported timeline is then shorter than the performance).
 pub fn had_gaps(entries: &[(i64, u8)]) -> bool {
-    // An EXIT that is not the final marker means playing continued without a
-    // pad, and that stretch is not in the file.
-    entries
-        .iter()
-        .enumerate()
-        .any(|(i, (_, b))| *b == JAM_END_EXIT && i + 1 < entries.len())
+    // The recorder only writes an EXIT while the transport runs, so playing
+    // went on without a pad, and that stretch is not in the file.
+    entries.iter().any(|(_, b)| *b == JAM_END_EXIT)
 }
 
 /// Meter of a pattern's bar `bar_idx` (0-based, wrapping).
@@ -130,7 +130,7 @@ pub fn stitch(
         // mid-pass) fall back to one full pass of the pattern — enough to make
         // the file playable, never a fabricated arrangement.
         let raw_end = end.unwrap_or(anchor + pat.total_ticks);
-        if raw_end <= anchor {
+        if raw_end <= anchor + SEAM {
             continue;
         }
 
@@ -152,7 +152,7 @@ pub fn stitch(
         let span_raw = raw_end - anchor + late;
         let mut bars_in_span = 0i32;
         let mut span = 0i64;
-        while span < span_raw {
+        while span + SEAM < span_raw {
             let b = bar_idx_ticks(pat, pat_bars, first_bar + bars_in_span as usize);
             span += b;
             bars_in_span += 1;
@@ -454,6 +454,7 @@ mod tests {
         assert_eq!(p.total_ticks, BAR_4_4 * 3);
         assert!(had_gaps(&entries), "the cue sheet must warn about the tweak");
         assert!(!had_gaps(&[(0, 0u8), (BAR_4_4, JAM_END_STOP)]), "a clean pass has no gaps");
+        assert!(had_gaps(&[(0, 0u8), (BAR_4_4, JAM_END_EXIT)]), "the knobs played the end");
     }
 
     #[test]
@@ -488,6 +489,17 @@ mod tests {
         let entries = [(BAR_4_4 * 6, JAM_OPENING), (BAR_4_4 * 10, JAM_END_STOP)];
         let (p, _) = stitch(&entries, &slots).expect("stitches");
         assert_eq!(p.events[0].tick, 0, "bar 3 of the pattern opens the file");
+    }
+
+    #[test]
+    fn a_seam_a_few_ticks_off_costs_no_bar() {
+        // After a loop jump the recorded ticks are a hair early or late.
+        let slots = bank(vec![(0, pad(1, 4, 4, 36, 1, "a")), (1, pad(1, 4, 4, 38, 2, "b"))]);
+        for off in [-9, -1, 0, 1, 9] {
+            let entries = [(0, 0u8), (BAR_4_4 * 8 + off, 1), (BAR_4_4 * 10, JAM_END_STOP)];
+            let (_, segs) = stitch(&entries, &slots).expect("stitches");
+            assert_eq!(segs.iter().map(|s| s.bars).collect::<Vec<_>>(), vec![8, 2], "{off} ticks");
+        }
     }
 
     #[test]
