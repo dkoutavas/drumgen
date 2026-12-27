@@ -158,7 +158,7 @@ class TestCellLibrary:
 
         Scoring gives every built-in a +1 bonus, so a cell with no functional
         tag scores 1 against a tagged sibling's 4+ and is unreachable in Song
-        Mode — material that never plays. 19 such cells exist today (faraquet
+        Mode — material that never plays. 17 such cells exist today (faraquet
         and math are ALL of their pool, which is why those styles pick at
         random). This is a ratchet, not a pass: drive it down, never up.
         """
@@ -168,8 +168,8 @@ class TestCellLibrary:
             name for name, cell in BUILTIN_CELLS.items()
             if cell["role"] == "groove" and not (set(cell["tags"]) & functional)
         )
-        assert len(mute) <= 19, (
-            f"{len(mute)} functionally-mute grooves (was 19). New ones are "
+        assert len(mute) <= 17, (
+            f"{len(mute)} functionally-mute grooves (was 17). New ones are "
             f"unreachable in Song Mode: {mute}"
         )
 
@@ -2502,6 +2502,14 @@ class TestSectionLoans:
                 if "blast" in cell["tags"]:
                     for drum in ("kick", "snare"):
                         assert _hits_per_quarter(cell, drum) >= 1.5, (style, meter, cell["name"])
+
+
+class TestVerse:
+    def test_a_verse_blasts_only_where_blasting_is_the_groove(self):
+        """zona had no verse tag at all, so one verse in five was a bomb blast."""
+        blasting = {style for style in STYLE_POOLS
+                    for _, cell in _section_picks(style, "verse") if "blast" in cell["tags"]}
+        assert blasting == {"black_metal", "blast", "deafheaven", "liturgy"}
 
 
 class TestBlastFeel:

@@ -3360,7 +3360,7 @@ def _prob_jazz_comp_4_4():
     ])
     return {
         "name": "prob_jazz_comp_4_4",
-        "tags": ["zona", "jazz", "comping", "verse", "build", "groove", "generative"],
+        "tags": ["zona", "jazz", "comping", "verse", "build", "groove", "generative", "groovy"],
         "type": "probability",
         "time_sig": (4, 4),
         "num_bars": 1,
@@ -3431,7 +3431,7 @@ def _zona_broken_4_4():
     ]
     return {
         "name": "zona_broken_4_4",
-        "tags": ["zona", "jazz", "broken", "angular", "drive", "generative"],
+        "tags": ["zona", "jazz", "broken", "angular", "drive", "generative", "groovy"],
         "type": "probability",
         "time_sig": (4, 4),
         "num_bars": 1,
@@ -3446,7 +3446,7 @@ def _euclid_zona_broken_4_4():
     snare wandering per seed, feather kick anchor. Deterministic vertigo."""
     return {
         "name": "euclid_zona_broken_4_4",
-        "tags": ["zona", "jazz", "broken", "polymeter", "hypnotic", "generative"],
+        "tags": ["zona", "jazz", "broken", "polymeter", "hypnotic", "generative", "groovy"],
         "type": "euclidean",
         "time_sig": (4, 4),
         "num_bars": 1,
