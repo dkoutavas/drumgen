@@ -84,9 +84,16 @@ The work of 2026-12-27 sits on `plugin-hardening`, ahead of `main`:
 the simpler editor (one LOOP / SONG switch, pads you edit in place, one
 timeline), PEAK for a blast section that does not blast, looser blasts,
 borrowed quiet cells for songs (`docs/label-and-style-review.md`), and the
-first quiet cells measured on records with brainsnares. The author used the
-new editor in Bitwig and heard a Lord Snow song with the 4/4 quiet cell. §8
+first quiet cells measured on records with brainsnares. SAVE JAM starts with
+the loop you started on, and Lord Snow has its own loud chorus. The author used
+the new editor in Bitwig and heard a Lord Snow song with the 4/4 quiet cell. §8
 lists what is still unheard.
+
+The goal of the next sessions is to jam a Kidcrash or Lord Snow song: one loop,
+a quiet part, a heavy part and a break on four pads (`BITWIG.md`), both hands on
+the guitar. A button that makes the next part was considered and dropped. Each
+direction has one groove per band, so three prepared pads do the same. More
+loud and broken-down grooves add more than a control does.
 
 The last tag is v0.2.0 (2026-07-26): the hardening batch, the vocabulary
 work, kidcrash/lord_snow, and the dice roll, merged after the author's
@@ -132,13 +139,13 @@ arcs work, zona grooves after a phrasing rework, the kidcrash style is
 barline both directions, and a generated `atdi` take rendered to a correct
 PDF drum chart — the notation chain is proven end-to-end. lord_snow reads as
 "pretty confined": three cells don't span Erik Anderson's range yet (songs
-also play a quiet one since 2026-12-27); widen it as more Lord Snow material gets mined.
+also play a quiet and a loud one since 2026-12-27); widen it as more Lord Snow material gets mined.
 
-Scale: 125 cells (36 probability grids, 5 Euclidean, 26 fills) across 30
+Scale: 126 cells (37 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~12,200 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,400 of
-cells, 544 Python + 193 Rust tests green.
+cells, 553 Python + 195 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -242,12 +249,12 @@ in the engine, so the engine stays a faithful port.
 ```bash
 # Python side
 source .venv/bin/activate
-python -m pytest test_drumgen.py -q          # 544 tests
+python -m pytest test_drumgen.py -q          # 553 tests
 python validate_midi.py                      # pipeline sanity
 python export_cells.py                       # after ANY cell_library.py edit
 
 # Rust side
-cd plugin && cargo test                      # 193 tests
+cd plugin && cargo test                      # 195 tests
 ./build-linux.sh                             # → ~/.vst3 + ~/.clap
 
 # Then: restart Bitwig (a loaded .so stays in memory), re-add the device.
@@ -392,6 +399,14 @@ with the scripts in §6):
   the ending of Space Between Mountains (*Snacks*), but busy before the snare
   and open after it. Songs of `kidcrash` open, rest and end on it, in place of
   `euro_bell_intro_4_4`. Not heard yet.
+- `lord_snow_crash_drive_4_4` (2026-12-27): the chorus of `lord_snow` songs, in
+  place of `lord_snow_static_wall`, which the verse can pick too. Written by
+  hand after 13 loud bars that Shrine Of Azura and Dark Cloud share: crash in
+  eighths, snare on 2 and 4, kick in pairs, and one kick right after the snare
+  on 4. Not heard yet.
+- SAVE JAM from the first loop (2026-12-27): checked in the plugin window
+  without a DAW (loop, heavy pad, quiet pad: three segments in the file). Not
+  tried in Bitwig yet, and neither is a jam with the arranger loop on.
 - The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.
@@ -464,6 +479,11 @@ The 2026-08-01 queue, in order:
    2026-12-27: the controls edit the playing pad, UNDO EDITS goes back. SAVE JAM
    exports each pad as it is at that moment, so an edit in mid-jam changes that
    pad in the whole export. If that matters, the ring must store patterns.
+   A stretch that the knobs play after a pad is still not in the file, and the
+   cue sheet says so.
+   The two-bar view draws a downbeat that lands a hair early as the last
+   sixteenth of the bar before (`grid_cells`). Sections that push, such as a
+   chorus, show it often. The notes are right.
 6. Tag v0.3.0 once the listen lists above are signed off and
    `plugin-hardening` is merged into `main`: bump `plugin/Cargo.toml`
    from `0.3.0-dev` and tag (CI refuses a tag that disagrees with it).

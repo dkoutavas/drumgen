@@ -57,7 +57,7 @@ On openSUSE install the `-devel` packages of the same libraries. Without them
 | METER | Auto follows the host's time signature live, or force 3/4 · 4/4 · 5/4 · 6/4 · 6/8 · 7/8 |
 | Timeline | A big countdown line (`CHORUS ▶ BLAST IN 2`), the whole part as one strip of coloured sections with a playhead, and below it the bar that plays now next to the one that comes next: so you can keep both hands on the guitar. A taller block is a louder hit. BLAST means that the drummer really blasts; in a style that does not, the same section says PEAK. While stopped, click the strip to look at any bar |
 | SAVE .MID | Writes the pattern to `~/drumgen_output/`: and renders a drum chart too, if you install the hook |
-| SAVE JAM | Stop the transport, then write the pads you just played as one `.mid` on one bar grid, plus a `.txt` cue sheet of its time signatures (Bitwig drops meter changes on import, so you type them into the ruler). It remembers the newest 64 pad switches |
+| SAVE JAM | Stop the transport, then write what you just played as one `.mid` on one bar grid, from the loop that you started on to the last pad, plus a `.txt` cue sheet of its time signatures (Bitwig drops meter changes on import, so you type them into the ruler). It remembers the newest 64 pad switches |
 | Hover texts | Hover any control to see what it is set to and what a click does (a greyed-out one says why). Hover a section on the timeline to see which cell plays there |
 | Session log | The plugin writes one line per decision (triggers, switches, regenerations) to `~/drumgen_output/drumgen.log`, including every song or generated form as a ready `songs.txt` line. Attach it to a bug report, or watch it live with `tail -f` |
 
@@ -69,6 +69,9 @@ on first run), then restart the DAW:
 ```
 My Maze | 2:atmospheric 3:verse@7/8 1:fill 2:blast 3:verse@7/8 4:build 1:fill 4:blast 2:outro
 ```
+
+A song with one section is a loop that you can keep on a pad. `BITWIG.md` shows
+how to jam with three of them.
 
 Sections: `intro build verse chorus drive blast breakdown atmospheric silence
 fill outro`. Meters via `@N/M`: /4 or /8, with 1 to 15 beats. A section has at
@@ -137,7 +140,7 @@ checked up front.
 
 ## Library
 
-125 cells across 30 plugin style pools — 36 probability grids, 5 Euclidean
+126 cells across 30 plugin style pools — 37 probability grids, 5 Euclidean
 polymeter cells, 26 fills, the rest fixed patterns. `python drumgen.py
 --list-cells` prints the current inventory; `styles/drumgen-style-dna.md`
 documents the rhythmic vocabulary per genre.
@@ -179,12 +182,12 @@ Imported cells land in `user_cells/` as JSON and auto-join style pools by tag.
 ## Development
 
 ```bash
-python -m pytest test_drumgen.py -q     # 544 tests, incl. the data-drift checks
+python -m pytest test_drumgen.py -q     # 553 tests, incl. the data-drift checks
 python validate_midi.py                  # pipeline sanity across configs (--full: exhaustive)
 python export_cells.py                   # after ANY cell_library.py edit
 python export_cells.py --check           # is plugin/cells/builtin.json current?
 python export_golden.py --check          # is the cross-engine golden vector current?
-cd plugin && cargo test                  # 193 tests
+cd plugin && cargo test                  # 195 tests
 cd plugin && ./build-linux.sh            # build + install
 ```
 

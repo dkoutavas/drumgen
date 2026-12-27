@@ -69,13 +69,38 @@ drumgen track directly bounces to silence.
 2. Pick a style (button at the top right) / hit NEW BEAT until something grabs you. HUMANIZE ~40% is the sweet
    spot; BARS 4; METER Auto follows the project's time signature (below).
 3. SAVE .MID (or record to Track B) each keeper. After a pad run, stop and
-   SAVE JAM: the whole pass lands as one .mid plus a cue sheet of its meter
-   changes to type into the ruler.
+   SAVE JAM: it writes one .mid plus a cue sheet of its meter changes to type
+   into the ruler. The file starts with the loop that played before the first
+   pad. If you changed that loop while it played, the file starts at the last
+   change.
 4. Drag keepers into your song, delete/bypass drumgen when arranging.
 
 Same SEED + same settings = the exact same pattern again, forever. NEW BEAT
 jumps the seed by a prime stride so every press lands on a different groove,
 and PREVIOUS takes the same step back. Dragging the SEED readout scrubs it one at a time. Write down a seed if you love it.
+
+**Three parts to jam on.** Prepare a quiet part, a heavy part and a break, and
+then play over them. You do this once per project, because pads are saved with
+it.
+
+1. Add these lines at the end of `~/.config/drumgen/songs.txt`, and restart
+   Bitwig:
+
+   ```
+   Quiet | 12:atmospheric
+   Heavy | 8:chorus
+   Break | 4:breakdown
+   ```
+
+2. Choose a style and a loop that you like. Click `+` to keep it on a pad.
+3. Click SONG, then MINE. `Quiet` shows. Click `+`.
+4. Click ▶ for `Heavy`, then `+`. Click ▶ for `Break`, then `+`.
+5. Click LOOP. Press play, and click a pad to change the part at the next bar.
+
+The lines name no style, because the pad holds it. Do not change the names
+later: a pad finds its song by name. The quiet part is 12 bars long because the
+quiet Lord Snow and Kidcrash grooves repeat every six beats. Over 8 bars of 4/4,
+the loop point breaks that pulse.
 
 **METER Auto** follows Bitwig's time signature live. It plays what the plugin
 has cells for: /4 or /8 with up to 15 beats (2/2 plays as 4/4). Anything else
