@@ -255,6 +255,52 @@ fn part_row(
     }
 }
 
+/// All the styles, filed by kind of drumming. Returns the pool name of a
+/// clicked one. It stays open after a pick, so that you can try several while
+/// the music plays.
+fn style_panel(ui: &mut egui::Ui, current: &str, open: &mut bool) -> Option<&'static str> {
+    let mut pick = None;
+    ui.horizontal(|ui| {
+        ui.set_min_height(24.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button("DONE").clicked() {
+                *open = false;
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let line = format!("{}: {}", params::style_label(current), params::style_about(current));
+                ui.add(egui::Label::new(egui::RichText::new(line).color(DIM)).truncate());
+            });
+        });
+    });
+    // Everything fits at the default size. A smaller window scrolls.
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        for row in params::STYLE_FAMILIES.chunks(3) {
+            ui.columns(row.len(), |columns| {
+                for (ui, (family, styles)) in columns.iter_mut().zip(row) {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.add_space(2.0);
+                    ui.label(egui::RichText::new(family.to_uppercase()).color(ACCENT_B));
+                    ui.add_space(2.0);
+                    for &(pool, label, about) in *styles {
+                        let picked = pool == current;
+                        let button = egui::Button::new(
+                            egui::RichText::new(label).color(if picked { BG } else { TEXT }),
+                        )
+                        .fill(if picked { ACCENT_B } else { PANEL })
+                        .stroke(egui::Stroke::NONE)
+                        .min_size(egui::vec2(ui.available_width(), 22.0))
+                        .truncate();
+                        if ui.add(button).on_hover_text(tip(format!("{label}: {about}"))).clicked() {
+                            pick = Some(pool);
+                        }
+                    }
+                }
+            });
+        }
+    });
+    pick
+}
+
 /// A labelled ◀ value ▶ stepper. Returns the chosen delta (-1/0/+1).
 /// `hint` is the hover text on the title and the value: what it is now, and
 /// what a click does.
@@ -673,9 +719,9 @@ fn tip(text: impl Into<String>) -> egui::RichText {
 // Every hover names the control's STATE and what a click DOES. The text and
 // colour builders are pure, so tests read them without a window.
 
-/// What a pad holds, in one line: "fugazi · seed 0042 · 7/8 · Maze 7919".
+/// What a pad holds, in one line: "Fugazi · seed 0042 · 7/8 · Maze 7919".
 fn slot_summary(s: &params::SlotSnapshot) -> String {
-    let mut parts = vec![s.style_name.clone(), format!("seed {:04}", s.seed)];
+    let mut parts = vec![params::style_label(&s.style_name).to_string(), format!("seed {:04}", s.seed)];
     if s.meter != 0 {
         parts.push(params::meter_label(s.meter));
     }
@@ -1064,10 +1110,10 @@ mod tests {
 
     #[test]
     fn a_pad_summary_names_what_it_will_play() {
-        assert_eq!(slot_summary(&slot(0, "", 0)), "fugazi · seed 0042 · 4 bars");
-        assert_eq!(slot_summary(&slot(0, "Verse/Chor", 6)), "fugazi · seed 0042 · 7/8 · Verse/Chor");
+        assert_eq!(slot_summary(&slot(0, "", 0)), "Fugazi · seed 0042 · 4 bars");
+        assert_eq!(slot_summary(&slot(0, "Verse/Chor", 6)), "Fugazi · seed 0042 · 7/8 · Verse/Chor");
         // A form wins over the song it was stored next to, as in playback.
-        assert_eq!(slot_summary(&slot(5, "Verse/Chor", 0)), "fugazi · seed 0042 · Maze 7919");
+        assert_eq!(slot_summary(&slot(5, "Verse/Chor", 0)), "Fugazi · seed 0042 · Maze 7919");
     }
 
     /// Each pad state has its own colour, the queued blink is distinct from
@@ -1090,9 +1136,9 @@ mod tests {
     /// The hover says what the pad holds and what a click will do now.
     #[test]
     fn a_pad_hover_says_what_a_click_does_now() {
-        let holds = Some("fugazi · seed 0042 · 4 bars");
+        let holds = Some("Fugazi · seed 0042 · 4 bars");
         let ready = pad_hint(3, PadState::Ready, false, holds);
-        assert!(ready.starts_with("pad 3: fugazi") && ready.contains("play from the next bar"), "{ready}");
+        assert!(ready.starts_with("pad 3: Fugazi") && ready.contains("play from the next bar"), "{ready}");
         let gen = pad_hint(3, PadState::Generating, false, holds);
         assert!(gen.contains("Still generating"), "{gen}");
         let playing = pad_hint(3, PadState::Playing, false, holds);
@@ -1549,6 +1595,66 @@ mod tests {
         assert!(heights.windows(2).all(|h| h[0] == h[1]), "the row changes height: {heights:?}");
     }
 
+    /// Every style is in view at the default size, below the header, and a
+    /// click on its name returns its pool.
+    #[test]
+    fn the_style_panel_shows_all_styles_at_once() {
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        let mut picks = Vec::new();
+        let mut lowest = 0.0;
+        let mut frame = |events: Vec<egui::Event>| {
+            let out = ctx.run(default_window(events), |ctx| {
+                install_theme(ctx);
+                egui::CentralPanel::default().frame(egui::Frame::NONE.inner_margin(MARGIN)).show(ctx, |ui| {
+                    ui.horizontal(|ui| ui.set_min_height(24.0));
+                    ui.separator();
+                    picks.extend(style_panel(ui, "fugazi", &mut true));
+                });
+            });
+            // Whole buttons, not only their text: 2px too many bring a scroll bar.
+            lowest = out
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Rect(r) if r.fill == PANEL => Some(r.rect.bottom()),
+                    _ => None,
+                })
+                .fold(0.0, f32::max);
+            seen = out
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if s.clip_rect.contains_rect(t.visual_bounding_rect()) => {
+                        Some((t.galley.text().to_string(), t.visual_bounding_rect().center()))
+                    }
+                    _ => None,
+                })
+                .collect();
+            seen.clone()
+        };
+        frame(vec![]);
+        let texts = frame(vec![]);
+        for (_, styles) in params::STYLE_FAMILIES {
+            for (_, label, _) in styles {
+                assert!(texts.iter().any(|(t, _)| t == label), "{label} is not in view");
+            }
+        }
+        let pos = texts.iter().find(|(t, _)| t == "Deafheaven").unwrap().1;
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(pos)]);
+        frame(vec![button(true)]);
+        frame(vec![button(false)]);
+        assert_eq!(picks, ["deafheaven"]);
+        let edge = params::EDITOR_HEIGHT as f32 - MARGIN;
+        assert!(lowest > 300.0 && lowest <= edge, "lowest button ends at {lowest}, the edge is {edge}");
+    }
+
     /// The bank row is the widest row. When SAVE JAM joined it, it grew to
     /// 752px in the 720px default window and pushed the bar pager, the help
     /// overlay's CLOSE and itself off the right edge.
@@ -1587,11 +1693,12 @@ struct UiState {
     /// The song that SONG goes back to after a visit to LOOP. Not persisted:
     /// the params hold what is playing.
     last_song: Option<Part>,
+    /// The style panel is open, in place of everything below the header.
+    choosing_style: bool,
 }
 
 pub fn create(
     params: Arc<DrumgenParams>,
-    n_styles: usize,
     pattern_view: Arc<Mutex<Arc<Pattern>>>,
     playhead_tick: Arc<AtomicI64>,
 ) -> Option<Box<dyn Editor>> {
@@ -1623,8 +1730,9 @@ pub fn create(
                     // What is playing now, for the hover texts below.
                     let loop_bars = pattern.bar_starts.len().saturating_sub(1).max(1);
                     let bank_active = params.bank.active.load(Ordering::Relaxed);
+                    let style = params.bank.styles.get(params.style.value() as usize).map_or("", |s| s.as_str());
 
-                    // Header: logo, save result, style picker.
+                    // Header: logo, save result, style button.
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("DRUMGEN").heading().color(ACCENT_A));
                         // The save result lives up here because a file name needs
@@ -1637,49 +1745,54 @@ pub fn create(
                             .on_hover_text(tip(ui_state.save_msg.as_str()));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("▶").clicked() {
-                                step_int(setter, &params.style, params.style.value(), 1, n_styles as i32);
-                            }
                             // While a pad plays, the STYLE param is not what is
-                            // sounding — say so instead of showing a stale name
-                            // as if it described the audio.
-                            let (label, colour) = if bank_active >= 0 {
+                            // sounding, so say what is.
+                            let (label, hint) = if bank_active >= 0 {
                                 let song = if pattern.song_name.is_empty() {
                                     String::new()
                                 } else {
                                     format!(" · {}", pattern.song_name)
                                 };
+                                let pad = bank_active + 1;
+                                let style = params::style_label(&pattern.style_name);
                                 (
-                                    format!("PAD {} · {}{song}", bank_active + 1, pattern.style_name),
-                                    ACCENT_A,
+                                    format!("PAD {pad} · {style}{song}"),
+                                    format!(
+                                        "pad {pad} is playing {style}{song}, so the knobs are not \
+                                         what you hear. Touch a knob or a button above the pads to \
+                                         leave the bank"
+                                    ),
                                 )
                             } else {
-                                (params.style.to_string(), TEXT)
-                            };
-                            let style_hint = if bank_active >= 0 {
-                                format!(
-                                    "pad {} is playing, so the knobs are not what you hear. \
-                                     Touch a knob or a button above the pads to leave the bank",
-                                    bank_active + 1
-                                )
-                            } else {
-                                format!(
-                                    "style {} of {}: one pool of hand-written cells. ◀ ▶ to change",
-                                    params.style.value() + 1,
-                                    n_styles
+                                (
+                                    format!("{} ▼", params::style_label(style)),
+                                    format!("{}. Click to choose another style", params::style_about(style)),
                                 )
                             };
-                            ui.add_sized(
-                                [180.0, 24.0],
-                                egui::Label::new(egui::RichText::new(label).color(colour)),
-                            )
-                            .on_hover_text(tip(style_hint));
-                            if ui.button("◀").clicked() {
-                                step_int(setter, &params.style, params.style.value(), -1, n_styles as i32);
+                            let open = ui_state.choosing_style;
+                            let text = egui::RichText::new(label).color(match (open, bank_active >= 0) {
+                                (true, _) => BG,
+                                (_, true) => ACCENT_A,
+                                _ => TEXT,
+                            });
+                            let button = egui::Button::new(text)
+                                .fill(if open { ACCENT_B } else { PANEL })
+                                .truncate();
+                            if ui.add_sized([244.0, 24.0], button).on_hover_text(tip(hint)).clicked() {
+                                ui_state.choosing_style = !open;
                             }
                         });
                     });
                     ui.separator();
+
+                    if ui_state.choosing_style {
+                        if let Some(pool) = style_panel(ui, style, &mut ui_state.choosing_style) {
+                            if let Some(i) = params.bank.styles.iter().position(|s| s == pool) {
+                                set_int(setter, &params.style, i as i32);
+                            }
+                        }
+                        return;
+                    }
 
                     // The knobs, and the buttons for a new beat.
                     let part = Part::of(

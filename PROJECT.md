@@ -127,7 +127,7 @@ Scale: 121 cells (32 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 520 Python + 181 Rust tests green.
+cells, 520 Python + 183 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -335,7 +335,7 @@ From 2026-10-18 (the merge that brought the jam recorder across):
   sound from bar 1 (the origin re-anchors to the timeline on start).
 - The drum-channel MIDI guard: notes on the drum channel must not fire pads.
 
-From 2026-12-27 (editor simplification, steps 1 to 3 of 5; seen in the
+From 2026-12-27 (editor simplification, steps 1 to 3 of 5 and the style panel; seen in the
 headless standalone build only):
 
 - LOOP / SONG in Bitwig: is every hand-written song under the layout where you

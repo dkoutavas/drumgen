@@ -48,7 +48,7 @@ On openSUSE install the `-devel` packages of the same libraries. Without them
 
 | Control | Does |
 |---|---|
-| STYLE | 30 genre pools: each produces a distinctly different beat |
+| STYLE | 30 genre pools: each produces a distinctly different beat. The button at the top right opens all of them, in six families |
 | LOOP | A groove that repeats: BARS sets its length, FILL puts a drum break on every 8th, 4th or 2nd bar |
 | SONG | A whole 14–40 bar song skeleton with section dynamics, stops and meter turns. Pick a layout (Verse/Chor, Arc, Stop/Go, Quiet/Loud, Maze, Slow Burn), then step through its songs with ◀ ▶: the 9 hand-written ones first, then generated ones that never run out. Your own songs (below) get a MINE layout. A generated song is named by layout and number, and gives the same song in the CLI (`--form arc --form-seed 7919`) |
 | NEW BEAT / PREVIOUS / SEED | Roll new notes for the loop or the song, or go back to the roll before. Same seed = same notes, forever; drag SEED to scrub |
@@ -183,7 +183,7 @@ python validate_midi.py                  # pipeline sanity across configs (--ful
 python export_cells.py                   # after ANY cell_library.py edit
 python export_cells.py --check           # is plugin/cells/builtin.json current?
 python export_golden.py --check          # is the cross-engine golden vector current?
-cd plugin && cargo test                  # 181 tests
+cd plugin && cargo test                  # 183 tests
 cd plugin && ./build-linux.sh            # build + install
 ```
 

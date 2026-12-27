@@ -66,7 +66,7 @@ drumgen track directly bounces to silence.
 ## 3. Suggested workflow for loop farming
 
 1. One track: drumgen → Ugritone. Play.
-2. Flip STYLE / hit NEW BEAT until something grabs you. HUMANIZE ~40% is the sweet
+2. Pick a style (button at the top right) / hit NEW BEAT until something grabs you. HUMANIZE ~40% is the sweet
    spot; BARS 4; METER Auto follows the project's time signature (below).
 3. SAVE .MID (or record to Track B) each keeper. After a pad run, stop and
    SAVE JAM: the whole pass lands as one .mid plus a cue sheet of its meter

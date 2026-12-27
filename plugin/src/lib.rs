@@ -281,9 +281,6 @@ struct Drumgen {
     /// End tick of the last buffer that played — where a stop or a bank exit
     /// closes the jam run, since neither event carries a musical position.
     last_abs_tick: f64,
-
-    /// Number of styles, for the editor's Style picker wrap-around.
-    n_styles: usize,
 }
 
 impl Default for Drumgen {
@@ -291,7 +288,6 @@ impl Default for Drumgen {
         // Parse the cell library first so params can bind to the real style names.
         let gen = GenerationManager::new();
         let style_names = gen.style_names();
-        let n_styles = style_names.len().max(1);
         let params = Arc::new(DrumgenParams::new(style_names));
         let snap = ParamSnapshot {
             style: params.style.value(),
@@ -353,7 +349,6 @@ impl Default for Drumgen {
             origin: 0.0,
             slot_view_dirty: false,
             last_abs_tick: 0.0,
-            n_styles,
         }
     }
 }
@@ -689,7 +684,6 @@ impl Plugin for Drumgen {
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         editor::create(
             self.params.clone(),
-            self.n_styles,
             self.pattern_view.clone(),
             self.playhead_tick.clone(),
         )

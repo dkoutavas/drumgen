@@ -512,6 +512,67 @@ pub fn fill_label(index: i32) -> String {
     }
 }
 
+/// The styles, filed by kind of drumming for the editor's style panel:
+/// (family, [(pool name, display name, what it plays)]). The STYLE param, saved
+/// pads and file names keep the pool name, so a label can change freely.
+pub const STYLE_FAMILIES: [(&str, &[(&str, &str, &str)]); 6] = [
+    ("Screamo", &[
+        ("screamo", "Screamo", "blasts, builds and angular breakdowns"),
+        ("emoviolence", "Emoviolence", "crash blasts and sudden angular drops"),
+        ("euro_screamo", "Euro screamo", "tremolo drives, quiet builds, blast releases"),
+        ("daitro", "Daitro", "quiet build, tremolo drive, blast release"),
+        ("raein", "Raein", "melodic drive and an all-limbs groove"),
+        ("city_of_caterpillar", "City of Caterpillar", "long builds that tip into blasts"),
+    ]),
+    ("Math and jazz", &[
+        ("kidcrash", "Kidcrash", "inverted drives, tumbles, crash washes"),
+        ("lord_snow", "Lord Snow", "twinkly comping against a static wall"),
+        ("zona", "Zona", "jazz comping on hardcore, broken time"),
+        ("faraquet", "Faraquet", "displaced backbeats, 7/8 and 5/4"),
+    ]),
+    ("Post-hardcore", &[
+        ("posthardcore", "Post-hardcore", "the widest pool: driving, angular, six meters"),
+        ("fugazi", "Fugazi", "driving chorus feel in six meters"),
+        ("q_and_not_u", "Q and Not U", "busy dance-punk and angular grooves"),
+        ("drive_like_jehu", "Drive Like Jehu", "athletic, angular, explosive"),
+        ("atdi", "At the Drive-In", "busy post-punk pulse, angular turns"),
+    ]),
+    ("Post-punk", &[
+        ("post_punk", "Post-punk", "machine pulse and busier variants"),
+        ("preoccupations", "Preoccupations", "the machine pulse, kept cold"),
+        ("shame", "Shame", "machine pulse with a busy side"),
+        ("wipers", "Wipers", "the machine pulse, straight ahead"),
+    ]),
+    ("Noise and slow", &[
+        ("noise_rock", "Noise rock", "floor-tom drives, odd-meter locks"),
+        ("unwound", "Unwound", "dynamics, machine pulse, explosions"),
+        ("oxbow", "Oxbow", "floor-tom weight and eruptions"),
+        ("sonic_youth", "Sonic Youth", "motorik build and loose post-punk"),
+        ("slint", "Slint", "patient motorik, then the explosion"),
+        ("postrock", "Post-rock", "6/4 swells and long builds"),
+    ]),
+    ("Blast and metal", &[
+        ("blast", "Blast", "blast beats in four meters"),
+        ("dbeat", "D-beat", "the D-beat, and its 7/8 cousin"),
+        ("black_metal", "Black metal", "burst beats and atmosphere"),
+        ("liturgy", "Liturgy", "burst beat and pillar stabs"),
+        ("deafheaven", "Deafheaven", "shimmer blasts and slow builds"),
+    ]),
+];
+
+fn style_entry(pool: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
+    STYLE_FAMILIES.iter().flat_map(|f| f.1).find(|s| s.0 == pool)
+}
+
+/// How the editor writes a style. An unfiled pool shows its own name.
+pub fn style_label(pool: &str) -> &str {
+    style_entry(pool).map_or(pool, |s| s.1)
+}
+
+pub fn style_about(pool: &str) -> &'static str {
+    style_entry(pool).map_or("", |s| s.2)
+}
+
 /// Generated-form shapes: (layout label, shape key in builtin.json `forms`,
 /// what it does, for the layout's hover text). Index 0 = Off. Pinned to the
 /// library's `forms` list (the Python `arrangement_gen.FORMS`) by a test, so
@@ -949,6 +1010,20 @@ impl Default for DrumgenParams {
 
 #[cfg(test)]
 mod tests {
+    /// A pool that is not filed could only be reached from the host's own list.
+    #[test]
+    fn the_style_panel_files_every_style_once() {
+        let mut filed: Vec<&str> =
+            super::STYLE_FAMILIES.iter().flat_map(|f| f.1).map(|s| s.0).collect();
+        filed.sort_unstable();
+        assert_eq!(filed, crate::generation::GenerationManager::new().style_names());
+        // params.rs is outside the editor's glyph check, so keep these plain.
+        for (family, styles) in super::STYLE_FAMILIES {
+            assert!(family.is_ascii());
+            assert!(styles.iter().all(|s| s.1.is_ascii() && s.2.is_ascii()));
+        }
+    }
+
     use super::*;
 
     fn styles() -> Vec<String> {
