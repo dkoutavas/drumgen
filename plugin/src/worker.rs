@@ -48,6 +48,8 @@ pub enum LogEvent {
     /// silently fell back to a full pattern pass could not be told apart from
     /// one that ran correctly. Not logged when no pad was playing (no run).
     JamEnd { marker: u8, tick: i64 },
+    /// A jam started, with this pad or with the knobs (`params::JAM_KNOBS`).
+    JamOpen { slot: u8, tick: i64 },
 }
 
 /// Append-only session log at `~/drumgen_output/drumgen.log`. Worker-thread
@@ -118,6 +120,10 @@ impl LogSink {
             LogEvent::JamEnd { marker, tick } => format!(
                 "JAM END ({}) at tick {tick} — recorded",
                 if marker == crate::params::JAM_END_STOP { "stop" } else { "bank exit" },
+            ),
+            LogEvent::JamOpen { slot, tick } => format!(
+                "JAM START with {} at tick {tick}",
+                if slot == crate::params::JAM_KNOBS { "the knobs".into() } else { format!("pad{}", slot + 1) },
             ),
             LogEvent::Dirty { mask, cause } => format!(
                 "DIRTY {:04X} ({})",

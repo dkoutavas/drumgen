@@ -672,17 +672,18 @@ fn bank_row(
             }
         }
 
-        // SAVE JAM: export the performance, not the pattern. Enabled once the
-        // pass contains at least one pad switch.
+        // SAVE JAM: export the performance, not the pattern. Lit once
+        // something played: every pass opens with an entry.
         let jam_entries = bank.jam.snapshot();
-        let has_jam = jam_entries.iter().any(|(_, b)| (*b as usize) < params::BANK_SLOTS);
+        let has_jam = !jam_entries.is_empty();
         // Always clickable: a greyed button that cannot say why it is greyed
         // is a worse answer than a click that explains what is missing.
         let jam_btn = ui
             .button(egui::RichText::new("SAVE JAM").color(if has_jam { TEXT } else { DIM }))
             .on_hover_text(if has_jam {
-                "export the pads you just played as one .mid + a cue sheet of its\n\
-                 time signatures (~/drumgen_output). Stop the transport first."
+                "export what you just played as one .mid, from the first loop\n\
+                 to the last pad, + a cue sheet of its time signatures\n\
+                 (~/drumgen_output). Stop the transport first."
             } else {
                 "nothing recorded yet — press play, then click pads to switch\n\
                  between them. Stop, and this saves the performance."
@@ -691,7 +692,7 @@ fn bank_row(
             // GUI thread: locking the mirror outright is the contract (the
             // audio thread only ever try_locks it).
             let slots = bank.slot_view.lock().unwrap_or_else(|e| e.into_inner());
-            *save_msg = match jam::stitch(&jam_entries, &slots) {
+            *save_msg = match jam::stitch(&jam_entries, &slots[..]) {
                 Some((pat, segs)) => {
                     let cues = jam::cue_sheet(
                         &segs,
@@ -707,7 +708,7 @@ fn bank_row(
                         Err(e) => format!("JAM SAVE FAILED: {e}"),
                     }
                 }
-                None => "JAM: play, then switch pads — nothing recorded yet".to_string(),
+                None => "JAM: nothing recorded yet — press play first".to_string(),
             };
         }
 

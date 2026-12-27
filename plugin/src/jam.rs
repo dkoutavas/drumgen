@@ -1,9 +1,10 @@
 //! Jam export: turn a recorded run of pad switches into one playable pattern.
 //!
-//! The plugin records every switch with the absolute tick that pad's bar 1
-//! landed on (`params::JamRing`). This module stitches those anchors and the
-//! pads' baked patterns into a single `Pattern` — tiling each pad across its
-//! span, re-basing the meter map onto one running bar grid — plus a cue sheet.
+//! The plugin records what played when the transport started, and then every
+//! switch with the absolute tick that pad's bar 1 landed on
+//! (`params::JamRing`). This module stitches those anchors and the baked
+//! patterns into a single `Pattern` — tiling each pad across its span,
+//! re-basing the meter map onto one running bar grid — plus a cue sheet.
 //!
 //! The cue sheet exists because Bitwig discards MIDI time-signature meta on
 //! import and no plugin (nor its controller API) can write the arranger ruler.
@@ -19,13 +20,14 @@ use crate::engine::assembler::consolidate_time_signatures;
 use crate::engine::midi_math::{self, TimeSigEntry, NOTE_DURATION};
 #[cfg(test)]
 use crate::engine::midi_math::PPQ;
-use crate::params::{BANK_SLOTS, JAM_END_EXIT, JAM_END_STOP};
+use crate::params::{JAM_END_EXIT, JAM_END_STOP, JAM_KNOBS, JAM_OPENING};
 use crate::pattern::{content_key, finalize_events, MidiEvent, Pattern};
 
 /// One pad's stretch of the performance, for the cue sheet.
 pub struct JamSegment {
     pub out_start_bar: i32,
     pub bars: i32,
+    /// The pad, or `JAM_KNOBS` for what the knobs played before the first pad.
     pub slot: usize,
     pub style_name: String,
     pub seed: u64,
@@ -37,7 +39,18 @@ fn is_end_marker(byte: u8) -> bool {
     byte == JAM_END_STOP || byte == JAM_END_EXIT
 }
 
-/// Every pad stretch of the pass, as `(anchor, slot, end)`.
+/// One stretch of a pass: what played, from where to where.
+struct Stretch {
+    anchor: i64,
+    slot: usize,
+    /// `None` only for a final stretch that the recorder never closed (the host
+    /// died mid-pass). The caller then falls back to one pass of the pattern.
+    end: Option<i64>,
+    /// The first of the pass: `anchor` is where playing started, not bar 1.
+    opening: bool,
+}
+
+/// Every stretch of the pass.
 ///
 /// The whole pass, not the last unbroken run: a param tweak mid-jam is a
 /// player exploring, not a decision to throw away everything played before it.
@@ -46,22 +59,19 @@ fn is_end_marker(byte: u8) -> bool {
 /// pad simply starts the next stretch. Gaps are closed up, so the file is the
 /// pads you played back to back, each cycling on its own meter — the cue sheet
 /// says when that happened.
-///
-/// `end` is `None` only for a final stretch the recorder never closed (the
-/// host died mid-pass); the caller falls back to one pass of the pattern.
-fn pass_stretches(entries: &[(i64, u8)]) -> Vec<(i64, usize, Option<i64>)> {
-    let mut out: Vec<(i64, usize, Option<i64>)> = Vec::new();
+fn pass_stretches(entries: &[(i64, u8)]) -> Vec<Stretch> {
+    let mut out: Vec<Stretch> = Vec::new();
     for (i, &(tick, byte)) in entries.iter().enumerate() {
         if is_end_marker(byte) {
             continue;
         }
-        let slot = byte as usize;
-        if slot >= BANK_SLOTS {
+        let slot = byte & !JAM_OPENING;
+        if slot > JAM_KNOBS {
             continue;
         }
         // This stretch ends at whatever comes next — another pad, or a marker.
         let end = entries.get(i + 1).map(|(t, _)| *t);
-        out.push((tick, slot, end));
+        out.push(Stretch { anchor: tick, slot: slot as usize, end, opening: byte != slot });
     }
     out
 }
@@ -85,27 +95,28 @@ fn meter_of_bar(p: &Pattern, bar_idx: usize) -> (i32, i32) {
 }
 
 /// Stitch the last recorded run into one pattern plus its segment map.
+/// `slots` is `BankShared::slot_view`: the pads, then the opening knob pattern.
 ///
 /// Returns `None` when nothing was recorded, or when the first pad of the run
 /// no longer holds a pattern (it was cleared before the export).
 pub fn stitch(
     entries: &[(i64, u8)],
-    slots: &[Option<Arc<Pattern>>; BANK_SLOTS],
+    slots: &[Option<Arc<Pattern>>],
 ) -> Option<(Pattern, Vec<JamSegment>)> {
     let run = pass_stretches(entries);
     if run.is_empty() {
         return None;
     }
 
-    // The output timeline starts at the first anchor: bar 1 of the jam is the
-    // first pad's bar 1, whatever the transport position was.
+    // The output timeline starts with the bar in which playing started,
+    // whatever the transport position was.
     let mut raw: Vec<MidiEvent> = Vec::new();
     let mut bar_starts: Vec<i64> = vec![0];
     let mut per_bar_meters: Vec<(i32, i32)> = Vec::new();
     let mut segments: Vec<JamSegment> = Vec::new();
 
-    for &(anchor, slot, end) in run.iter() {
-        let Some(pat) = slots[slot].as_ref() else {
+    for &Stretch { anchor, slot, end, opening } in run.iter() {
+        let Some(pat) = slots.get(slot).and_then(|p| p.as_ref()) else {
             // A pad cleared mid-pass has no notes to stitch. Close the jam
             // here: butting the next segment against the previous one would
             // silently shorten the performance and lie about the bar map.
@@ -119,27 +130,37 @@ pub fn stitch(
         // mid-pass) fall back to one full pass of the pattern — enough to make
         // the file playable, never a fabricated arrangement.
         let raw_end = end.unwrap_or(anchor + pat.total_ticks);
-        let span_raw = raw_end - anchor;
-        if span_raw <= 0 {
+        if raw_end <= anchor {
             continue;
         }
 
         // Bars are the unit: a TimeSigEntry cannot describe a partial bar, and
         // a ruler that ends mid-bar is useless to the reader. Interior anchors
         // already sit on bar boundaries (the swap is bar-quantized), so only a
-        // stop mid-bar needs rounding — up, keeping what was played.
+        // start or a stop mid-bar needs rounding — outwards, keeping what was
+        // played.
         let pat_bars = pat.bar_starts.len().saturating_sub(1).max(1);
+        // The opening pattern sits on the timeline from tick 0, so its first
+        // bar is the one the start tick falls into.
+        let (first_bar, late) = if opening {
+            let phase = anchor.rem_euclid(pat.total_ticks);
+            let bar = pat.bar_starts.partition_point(|&b| b <= phase) - 1;
+            (bar, phase - pat.bar_starts[bar])
+        } else {
+            (0, 0)
+        };
+        let span_raw = raw_end - anchor + late;
         let mut bars_in_span = 0i32;
         let mut span = 0i64;
         while span < span_raw {
-            let b = bar_idx_ticks(pat, pat_bars, bars_in_span as usize);
+            let b = bar_idx_ticks(pat, pat_bars, first_bar + bars_in_span as usize);
             span += b;
             bars_in_span += 1;
         }
 
         // Tile the pad across the span, bar by bar, so each output bar carries
         // the meter of the source bar it came from.
-        for b in 0..bars_in_span as usize {
+        for b in first_bar..first_bar + bars_in_span as usize {
             let src_bar = b % pat_bars;
             let bar_ticks = bar_idx_ticks(pat, pat_bars, b);
             let out_bar_start = *bar_starts.last().unwrap();
@@ -161,7 +182,7 @@ pub fn stitch(
         }
 
         let mut meters: Vec<(i32, i32)> = Vec::new();
-        for b in 0..bars_in_span as usize {
+        for b in first_bar..first_bar + bars_in_span as usize {
             let m = meter_of_bar(pat, b % pat_bars);
             if meters.last() != Some(&m) {
                 meters.push(m);
@@ -266,10 +287,14 @@ pub fn cue_sheet(
     out.push_str("\nSEGMENTS\n");
     for s in segments {
         let meters: Vec<String> = s.meters.iter().map(|(n, d)| format!("{n}/{d}")).collect();
+        let played = if s.slot == JAM_KNOBS as usize {
+            "knobs ".to_string()
+        } else {
+            format!("pad {:>2}", s.slot + 1)
+        };
         out.push_str(&format!(
-            "bar {:>3}: pad {:>2} - {} - seed {:04} - {} bars - {}\n",
+            "bar {:>3}: {played} - {} - seed {:04} - {} bars - {}\n",
             s.out_start_bar,
-            s.slot + 1,
             s.style_name,
             s.seed,
             s.bars,
@@ -290,6 +315,7 @@ pub fn cue_sheet(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::params::{JamRing, BANK_SLOTS};
 
     /// A pad pattern: `bars` bars of `num/den`, one kick per bar start.
     fn pad(bars: i32, num: i32, den: i32, note: u8, seed: u64, style: &str) -> Arc<Pattern> {
@@ -326,8 +352,8 @@ mod tests {
         })
     }
 
-    fn bank(entries: Vec<(usize, Arc<Pattern>)>) -> [Option<Arc<Pattern>>; BANK_SLOTS] {
-        let mut b: [Option<Arc<Pattern>>; BANK_SLOTS] = Default::default();
+    fn bank(entries: Vec<(usize, Arc<Pattern>)>) -> [Option<Arc<Pattern>>; BANK_SLOTS + 1] {
+        let mut b: [Option<Arc<Pattern>>; BANK_SLOTS + 1] = Default::default();
         for (i, p) in entries {
             b[i] = Some(p);
         }
@@ -431,6 +457,40 @@ mod tests {
     }
 
     #[test]
+    fn a_jam_starts_with_what_played_first() {
+        // The part you start on is the bottom of the scaffold. The recorder
+        // used to begin at the first SWITCH, so the file began with part two.
+        let slots = bank(vec![
+            (0, pad(4, 4, 4, 36, 1, "a")),
+            (1, pad(1, 4, 4, 38, 2, "b")),
+            (JAM_KNOBS as usize, pad(4, 4, 4, 40, 3, "c")),
+        ]);
+        for (first, note) in [(0u8, 36u8), (JAM_KNOBS, 40)] {
+            let ring = JamRing::default();
+            // Play is pressed in the middle of bar 7, which is bar 3 of a
+            // four-bar pattern. Bar 11 brings pad 2, and it stops after bar 12.
+            ring.open(BAR_4_4 * 13 / 2, first);
+            ring.push(BAR_4_4 * 10, 1);
+            ring.push(BAR_4_4 * 12, JAM_END_STOP);
+            let (p, segs) = stitch(&ring.snapshot(), &slots).expect("stitches");
+
+            let played: Vec<_> = segs.iter().map(|s| (s.slot, s.out_start_bar, s.bars)).collect();
+            assert_eq!(played, vec![(first as usize, 1, 4), (1, 5, 2)]);
+            let ons: Vec<_> =
+                p.events.iter().filter(|e| e.is_note_on).map(|e| (e.tick / BAR_4_4, e.note)).collect();
+            assert_eq!(ons, vec![(0, note), (1, note), (2, note), (3, note), (4, 38), (5, 38)]);
+        }
+
+        // The file starts with the bar that played, not with bar 1 of the pattern.
+        let mut marked = Arc::into_inner(pad(4, 4, 4, 36, 1, "a")).unwrap();
+        marked.events.retain(|e| e.tick == BAR_4_4 * 2);
+        let slots = bank(vec![(0, Arc::new(marked))]);
+        let entries = [(BAR_4_4 * 6, JAM_OPENING), (BAR_4_4 * 10, JAM_END_STOP)];
+        let (p, _) = stitch(&entries, &slots).expect("stitches");
+        assert_eq!(p.events[0].tick, 0, "bar 3 of the pattern opens the file");
+    }
+
+    #[test]
     fn an_unclosed_run_falls_back_to_one_pass_of_the_pattern() {
         // The host died mid-pass: no end marker. Emit something playable
         // rather than nothing, but never fabricate a long arrangement.
@@ -485,7 +545,7 @@ mod tests {
         assert!(stitch(&[], &slots).is_none());
         assert!(stitch(&[(0, JAM_END_STOP)], &slots).is_none());
         // A pad cleared before the export cannot be stitched.
-        let empty: [Option<Arc<Pattern>>; BANK_SLOTS] = Default::default();
+        let empty = bank(vec![]);
         assert!(stitch(&[(0, 0u8), (BAR_4_4, JAM_END_STOP)], &empty).is_none());
     }
 
@@ -510,5 +570,10 @@ mod tests {
         assert!(ruler.contains("bar   1: 4/4"), "{ruler}");
         assert!(ruler.contains("bar   3: 7/8"), "{ruler}");
         assert!(cue_sheet(&segs, &p, true, false).contains("last 64"));
+
+        let slots = bank(vec![(JAM_KNOBS as usize, pad(1, 4, 4, 36, 9, "raein"))]);
+        let (p, segs) = stitch(&[(0, JAM_KNOBS | JAM_OPENING), (BAR_4_4, JAM_END_STOP)], &slots).unwrap();
+        let sheet = cue_sheet(&segs, &p, false, false);
+        assert!(sheet.contains("bar   1: knobs  - raein"), "no pad 17:\n{sheet}");
     }
 }

@@ -241,9 +241,16 @@ pub const JAM_CAP: usize = 64;
 pub const JAM_END_STOP: u8 = 0xFF;
 /// A param tweak ended bank mode mid-pass; the pads stopped sounding there.
 pub const JAM_END_EXIT: u8 = 0xFE;
+/// Slot byte of what the knobs played before the first pad. Its pattern is the
+/// last one in `BankShared::slot_view`, after the pads.
+pub const JAM_KNOBS: u8 = BANK_SLOTS as u8;
+/// Added to the slot byte of the entry that opens a pass. Its tick is where
+/// playing started, which can be anywhere in the pattern: only this entry is
+/// anchored to the timeline and not to its own bar 1.
+pub const JAM_OPENING: u8 = 0x40;
 
-/// The live performance: every pad switch of the current play pass, with the
-/// absolute tick its bar 1 landed on.
+/// The live performance: what played when the pass started, then every pad
+/// switch, with the absolute tick its bar 1 landed on.
 ///
 /// Written by the audio thread (two relaxed/Release stores per switch — no
 /// allocation, no lock), read by the GUI when exporting. Never persisted: a
@@ -283,9 +290,17 @@ impl JamRing {
         self.count.store(n as u32 + 1, Ordering::Release);
     }
 
-    /// Audio-thread safe. Called at transport start: a new pass is a new jam.
-    pub fn reset(&self) {
+    /// Audio-thread safe. Called at transport start: a new pass is a new jam,
+    /// and it opens with what plays there (a pad, or `JAM_KNOBS`).
+    pub fn open(&self, tick: i64, slot_byte: u8) {
         self.count.store(0, Ordering::Release);
+        self.push(tick, slot_byte | JAM_OPENING);
+    }
+
+    /// The knobs opened this pass and no pad has played yet.
+    pub fn on_opening_knobs(&self) -> bool {
+        self.count.load(Ordering::Relaxed) == 1
+            && Self::unpack(self.entries[0].load(Ordering::Relaxed)).1 == JAM_KNOBS | JAM_OPENING
     }
 
     /// GUI-side: the pass so far, oldest first (at most `JAM_CAP` entries).
@@ -347,13 +362,14 @@ pub struct BankShared {
     /// construction, never mutated.
     pub styles: Vec<String>,
 
-    /// The live performance: pad switches of the current pass.
+    /// The live performance: what the current pass played.
     pub jam: JamRing,
-    /// GUI-visible mirror of the audio thread's baked pad patterns, so the jam
-    /// exporter can stitch them. The audio thread publishes into it with
-    /// try_lock (same contract as `pattern_view`); the GUI locks it outright,
-    /// and only when exporting.
-    pub slot_view: Mutex<[Option<Arc<Pattern>>; BANK_SLOTS]>,
+    /// GUI-visible mirror of the audio thread's baked pad patterns, then the
+    /// knob pattern that opened the pass (`JAM_KNOBS`), so the jam exporter can
+    /// stitch them. The audio thread publishes into it with try_lock (same
+    /// contract as `pattern_view`); the GUI locks it outright, and only when
+    /// exporting.
+    pub slot_view: Mutex<[Option<Arc<Pattern>>; BANK_SLOTS + 1]>,
 }
 
 impl BankShared {
@@ -1197,7 +1213,7 @@ mod tests {
         // writes a switch with a single store. A lossy pack would misplace a
         // segment in the exported jam.
         for tick in [0i64, 1, 1920, 198_720, (1i64 << 54) - 1] {
-            for byte in [0u8, 15, JAM_END_EXIT, JAM_END_STOP] {
+            for byte in [0u8, 15, JAM_KNOBS | JAM_OPENING, JAM_END_EXIT, JAM_END_STOP] {
                 let (t, b) = JamRing::unpack(JamRing::pack(tick, byte));
                 assert_eq!((t, b), (tick, byte), "tick {tick} byte {byte}");
             }
@@ -1230,10 +1246,15 @@ mod tests {
         assert_eq!(snap[0].0, 10 * 1920, "oldest kept entry");
         assert!(ring.truncated());
 
-        // A new pass is a new jam.
-        ring.reset();
-        assert!(ring.snapshot().is_empty());
+        // A new pass is a new jam, and it knows what it opened on.
+        ring.open(1920, JAM_KNOBS);
+        assert_eq!(ring.snapshot(), vec![(1920, JAM_KNOBS | JAM_OPENING)]);
         assert!(!ring.truncated());
+        assert!(ring.on_opening_knobs());
+        ring.push(3840, 0);
+        assert!(!ring.on_opening_knobs(), "a pad took over");
+        ring.open(0, 3);
+        assert!(!ring.on_opening_knobs(), "this pass opened on a pad");
     }
 
     #[test]
