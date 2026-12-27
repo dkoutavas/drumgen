@@ -923,7 +923,9 @@ impl Plugin for Drumgen {
             || (desired.swing - self.requested.swing).abs() > 1e-4;
         let tempo_changed = (desired.tempo - self.requested.tempo).abs() > 1.0;
 
-        let mut sent_now = false;
+        // The generation of a live request sent in this buffer. The counter itself
+        // moves on when pads are requested after it.
+        let mut sent_now: Option<u64> = None;
         match classify_change(&desired, &self.requested) {
             ChangeKind::UserDiscrete => {
                 let g = self.next_gen();
@@ -932,7 +934,7 @@ impl Plugin for Drumgen {
                 if sent {
                     self.requested = desired;
                     self.settle_remaining = 0;
-                    sent_now = true;
+                    sent_now = Some(g);
                     // The user reached for the params: playback goes back to them.
                     if self.active_slot >= 0 || self.queued_slot >= 0 {
                         self.log(worker::LogEvent::BankExit { knob: false });
@@ -954,7 +956,7 @@ impl Plugin for Drumgen {
                 if sent {
                     self.requested = desired;
                     self.settle_remaining = 0;
-                    sent_now = true;
+                    sent_now = Some(g);
                     // Auto pads only (see `dirty_force`): the bits this adds
                     // are NOT forced, so a pending load-time or store dirty
                     // set for forced-meter pads survives it.
@@ -988,7 +990,7 @@ impl Plugin for Drumgen {
                         self.worker.as_ref().is_some_and(|w| w.request(desired.to_request(g)));
                     if sent {
                         self.requested = desired;
-                        sent_now = true;
+                        sent_now = Some(g);
                         if knob_changed {
                             // A knob is the user; tempo alone is the host and
                             // must not kill the slot being jammed.
@@ -1049,12 +1051,13 @@ impl Plugin for Drumgen {
                     // The pad replaced the params' pattern, so ask for it again,
                     // unless it is on its way or already waits in `pending`.
                     let waiting = self.pending.is_some();
-                    if !waiting && !sent_now {
+                    if !waiting && sent_now.is_none() {
                         let g = self.next_gen();
-                        sent_now =
-                            self.worker.as_ref().is_some_and(|w| w.request(desired.to_request(g)));
+                        if self.worker.as_ref().is_some_and(|w| w.request(desired.to_request(g))) {
+                            sent_now = Some(g);
+                        }
                     }
-                    done = waiting || sent_now;
+                    done = waiting || sent_now.is_some();
                     if done {
                         self.end_jam_run(params::JAM_END_EXIT);
                         self.exit_bank();
@@ -1078,8 +1081,8 @@ impl Plugin for Drumgen {
         // Offline render: this thread is not real time (the host is rendering
         // as fast as it can), so wait for the pattern we just asked for instead
         // of baking the previous one into the next few buffers of the bounce.
-        if sent_now && self.offline {
-            self.await_pending(self.gen_counter);
+        if let (Some(g), true) = (sent_now, self.offline) {
+            self.await_pending(g);
         }
 
         // 4. Stopped: flush once, apply any pending swap immediately, silence.
@@ -1349,6 +1352,29 @@ mod tests {
             form_seed: 0,
             tempo: 168.0,
         }
+    }
+
+    /// A tempo change requests the live pattern and then every pad. The wait
+    /// must end with the live one. It used to wait for the number of the last
+    /// pad, which never comes on that channel, so it ran into its deadline.
+    #[test]
+    fn pads_requested_after_the_live_pattern_do_not_prolong_the_wait() {
+        let mut d = Drumgen::default();
+        d.worker = Some(GenWorker::spawn(d.gen_manager.take().expect("parked by default()")));
+        let sound = params::SlotGen::of(&d.params);
+        for slot in d.params.bank.lock().slots.iter_mut().take(3) {
+            *slot = Some(params::SlotSnapshot::of(sound, &d.params.bank.styles));
+        }
+        let g = d.next_gen();
+        assert!(d.worker.as_ref().unwrap().request(d.inputs(140.0, (4, 4)).to_request(g)));
+        d.mark_dirty(u16::MAX, true);
+        d.pump_slots(140.0, (4, 4));
+        assert_eq!(d.gen_counter, g + 3, "the pads took the next numbers");
+
+        let t0 = Instant::now();
+        d.await_pending(g);
+        assert!(t0.elapsed() < OFFLINE_WAIT, "waited {:?}", t0.elapsed());
+        assert_eq!(d.pending.map(|p| p.generation), Some(g));
     }
 
     #[test]
