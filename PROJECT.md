@@ -145,7 +145,7 @@ Scale: 126 cells (37 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~12,200 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,400 of
-cells, 553 Python + 195 Rust tests green.
+cells, 555 Python + 196 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -249,12 +249,12 @@ in the engine, so the engine stays a faithful port.
 ```bash
 # Python side
 source .venv/bin/activate
-python -m pytest test_drumgen.py -q          # 553 tests
+python -m pytest test_drumgen.py -q          # 555 tests
 python validate_midi.py                      # pipeline sanity
 python export_cells.py                       # after ANY cell_library.py edit
 
 # Rust side
-cd plugin && cargo test                      # 195 tests
+cd plugin && cargo test                      # 196 tests
 ./build-linux.sh                             # → ~/.vst3 + ~/.clap
 
 # Then: restart Bitwig (a loaded .so stays in memory), re-add the device.

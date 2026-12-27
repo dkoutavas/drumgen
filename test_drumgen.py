@@ -2513,6 +2513,21 @@ class TestSectionLoans:
                                           humanize=0.0, generative=True)["events"]
             assert {e[0] // bar for e in events if e[1] == "snare"} == {0, 1, 2, 3}, (num, den)
 
+    @pytest.mark.parametrize("band, quiet, heavy, breakdown", [
+        ("lord_snow", "lord_snow_slow_six", "lord_snow_crash_drive_4_4",
+         "emoviolence_angular_breakdown"),
+        ("kidcrash", "kidcrash_slow_six", "kidcrash_crash_wash", "posthardcore_halftime_breakdown"),
+    ])
+    def test_the_three_parts_to_jam_on(self, band, quiet, heavy, breakdown):
+        """The pads of BITWIG.md section 3: each part is one groove, whatever the seed."""
+        for section, want in [("atmospheric", quiet), ("chorus", heavy), ("breakdown", breakdown)]:
+            played = {cell["name"] for meter, cell in _section_picks(band, section)
+                      if meter in ((4, 4), (3, 4))}
+            if section == "atmospheric":
+                assert played == {f"{want}_4_4", f"{want}_3_4"}
+            else:
+                assert played == {want}
+
     def test_quiet_sections_play_a_cell_that_fits_in_every_meter(self):
         """In 4/4, 59 of 120 pairs of style and quiet section had no fitting
         cell and played a normal groove."""

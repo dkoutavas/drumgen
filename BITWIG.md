@@ -83,8 +83,8 @@ and PREVIOUS takes the same step back. Dragging the SEED readout scrubs it one a
 then play over them. You do this once per project, because pads are saved with
 it.
 
-1. Add these lines at the end of `~/.config/drumgen/songs.txt`, and restart
-   Bitwig:
+1. If `~/.config/drumgen/songs.txt` does not have these lines yet, add them at
+   the end and restart Bitwig:
 
    ```
    Quiet | 12:atmospheric
@@ -92,15 +92,30 @@ it.
    Break | 4:breakdown
    ```
 
-2. Choose a style and a loop that you like. Click `+` to keep it on a pad.
-3. Click SONG, then MINE. `Quiet` shows. Click `+`.
-4. Click ▶ for `Heavy`, then `+`. Click ▶ for `Break`, then `+`.
-5. Click LOOP. Press play, and click a pad to change the part at the next bar.
+2. If the button at the top right shows `PAD n`, click that pad to leave it. While
+   a pad plays, each step below changes that pad.
+3. Press play. Click LOOP, and choose a style and a loop that you like. Click `+`
+   to keep it. This is pad 1 in an empty bank.
+4. Click SONG, then MINE. Press ▶ until `Quiet` shows. Click `+`.
+5. Press ▶ until `Heavy` shows, then click `+`. Do the same for `Break`.
+6. Click LOOP. Your loop plays again.
 
-The lines name no style, because the pad holds it. Do not change the names
-later: a pad finds its song by name. The quiet part is 12 bars long because the
-quiet Lord Snow and Kidcrash grooves repeat every six beats. Over 8 bars of 4/4,
-the loop point breaks that pulse.
+To jam, press play and click pad 1. Another pad starts at the next bar. To go
+back to the loop, click pad 1 again. To save the drums, stop, and click SAVE JAM
+before you press play again: each start begins a new jam.
+
+- To change parts without the mouse, put a note clip on the drumgen track: note
+  36 (C1) is pad 1, 37 is pad 2, and so on. Place each note a little before the
+  bar line, because a note on the line can wait one more bar.
+- A pad with one part counts down to itself, for example `CHORUS ▶ CHORUS IN 5`.
+  That is the loop point, and nothing changes there.
+- BARS and FILL do nothing on these three pads. `songs.txt` sets the length.
+- For Kidcrash, some loops already are the heavy part or the break. If a pad
+  sounds like your loop, choose another loop with NEW BEAT.
+- The lines name no style, because the pad holds it. Do not change the names
+  later: a pad finds its song by name.
+- The quiet part is 12 bars long because the quiet Lord Snow and Kidcrash grooves
+  repeat every six beats. Over 8 bars of 4/4, the loop point breaks that pulse.
 
 **METER Auto** follows Bitwig's time signature live. It plays what the plugin
 has cells for: /4 or /8 with up to 15 beats (2/2 plays as 4/4). Anything else
