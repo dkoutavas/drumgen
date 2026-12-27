@@ -3736,8 +3736,8 @@ def _lord_snow_slow_six_4_4():
     quiet stretch of Shrine Of Azura (Riften); the answers, the ghosts and
     the way out are written here.
 
-    ponytail: 4/4 only. In 3/4 and 6/8 the meter adapter cuts beat 4, and the
-    first snare with it. A 3/4 twin (kick bar, snare bar) is the way up."""
+    In 3/4 and 6/8 songs play lord_snow_slow_six_3_4: cut to three beats, this
+    one loses its first snare."""
     grid = [(bar, beat, 0.0, "ride", 0.93, "soft")
             for bar in (1, 2, 3) for beat in (1, 2, 3, 4)]
     grid += [
@@ -3767,6 +3767,33 @@ def _lord_snow_slow_six_4_4():
         "type": "probability",
         "time_sig": (4, 4),
         "num_bars": 3,
+        "humanize": 0.5,
+        "role": "groove",
+        "grid": grid,
+    }
+
+
+def _lord_snow_slow_six_3_4():
+    """lord_snow_slow_six_4_4 where the bar fits the cycle: a kick bar, then a
+    snare bar. Bare and leaning cycles take turns, as in the 4/4 one."""
+    grid = [(bar, beat, 0.0, "ride", 0.93, "soft") for bar in (1, 2) for beat in (1, 2, 3)]
+    grid += [
+        (1, 1, 0.0, "kick", 0.95, "normal"),
+        (2, 1, 0.0, "snare", 0.95, "normal"),
+        (1, 3, 0.75, "kick", 0.35, "soft", "1:2"),
+        (1, 2, 0.25, "kick", 0.75, "soft", "2:2"),
+        (1, 3, 0.75, "kick", 0.8, "soft", "2:2"),
+        (2, 2, 0.75, "snare_ghost", 0.4, "ghost"),
+        (1, 1, 0.0, "crash_1", 0.8, "soft", "1st"),
+        (2, 3, 0.5, "tom_floor", 0.8, "soft", "last"),
+        (2, 3, 0.75, "tom_floor", 0.8, "normal", "last"),
+    ]
+    return {
+        "name": "lord_snow_slow_six_3_4",
+        "tags": ["lord_snow", "intro", "outro", "sparse", "atmospheric", "quiet", "generative"],
+        "type": "probability",
+        "time_sig": (3, 4),
+        "num_bars": 2,
         "humanize": 0.5,
         "role": "groove",
         "grid": grid,
@@ -3909,8 +3936,9 @@ CELLS = {cell["name"]: cell for cell in [
     _motorik_pulse_intro_4_4(),
     _euro_bell_intro_4_4(),
     _feedback_wash_outro_4_4(),
-    # From Riften (2026-12-27), in no pool: Lord Snow songs borrow it
+    # From Riften (2026-12-27), in no pool: songs borrow them
     _lord_snow_slow_six_4_4(),
+    _lord_snow_slow_six_3_4(),
 ]}
 
 USER_CELLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "user_cells")
@@ -4092,9 +4120,9 @@ SECTION_PREFERENCES = {
 }
 
 
-def _quiet_loans(cell_name, **more):
-    """One quiet cell for intro, outro and atmospheric, plus other sections."""
-    return {"intro": cell_name, "outro": cell_name, "atmospheric": cell_name, **more}
+def _quiet_loans(cells, **more):
+    """The same quiet cell for intro, outro and atmospheric, plus other sections."""
+    return {"intro": cells, "outro": cells, "atmospheric": cells, **more}
 
 
 _BELL_LOANS = _quiet_loans("euro_bell_intro_4_4", build="daitro_quiet_build")
@@ -4112,6 +4140,7 @@ _EXTREME_LOANS = {
 # stay as they are on purpose: a loop picks from the pool by seed, so a longer
 # pool changes every saved loop of the style. Only songs read this table.
 # When a style gets its own cell for a section, remove the entry here.
+# A value is one cell, or one cell per meter with the fallback first.
 SECTION_LOANS = {
     "raein": {**_BELL_LOANS, "blast": "daitro_blast_release"},
     "faraquet": _BELL_LOANS,
@@ -4130,7 +4159,8 @@ SECTION_LOANS = {
     # deafheaven_build_to_blast ends in a real blast; d-beat bands do not.
     "dbeat": {**_EXTREME_LOANS, "build": "daitro_quiet_build"},
     # Its loudest cell has one kick per quarter note, which is no blast.
-    "lord_snow": _quiet_loans("lord_snow_slow_six_4_4", blast="emoviolence_blast_crash"),
+    "lord_snow": _quiet_loans(("lord_snow_slow_six_4_4", "lord_snow_slow_six_3_4"),
+                              blast="emoviolence_blast_crash"),
     # Its only 7/8 cell is a quiet one, and a 7/8 blast played that.
     "black_metal": {"blast": "liturgy_burst_beat"},
     # The same in reverse: its odd-meter cells are neither quiet nor a blast.
@@ -4142,12 +4172,19 @@ SECTION_LOANS = {
 SECTION_LOANS["math"] = SECTION_LOANS["faraquet"]
 SECTION_LOANS["blood_brothers"] = SECTION_LOANS["atdi"]
 SECTION_LOANS["dry_cleaning"] = SECTION_LOANS["preoccupations"]
+# One shape for the readers and for the plugin: always a tuple of names.
+SECTION_LOANS = {style: {section: (names,) if isinstance(names, str) else names
+                         for section, names in loans.items()}
+                 for style, loans in SECTION_LOANS.items()}
 
 
-def get_section_loan(style, section_type):
-    """The cell the style borrows for the section, or None."""
-    name = SECTION_LOANS.get(style.lower(), {}).get(section_type.lower())
-    return CELLS[name] if name else None
+def get_section_loan(style, section_type, time_sig):
+    """The cell the style borrows for the section, or None. The one whose bar
+    is as long as the section's (a 3/4 cell fits 6/8), else the first."""
+    cells = [CELLS[name] for name in SECTION_LOANS.get(style.lower(), {}).get(section_type.lower(), ())]
+    num, den = time_sig
+    return next((c for c in cells if c["time_sig"][0] * den == num * c["time_sig"][1]),
+                cells[0] if cells else None)
 
 
 def _suggest_match(name, options, n=3):

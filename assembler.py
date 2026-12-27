@@ -840,7 +840,7 @@ def assemble_arrangement(style, arrangement_str, tempo=120, time_sig="4/4",
         # score say so.
         # A loan outranks the pool: it exists because the pool cannot serve
         # this section.
-        cell = get_section_loan(style, section_type) or get_cell_for_section(
+        cell = get_section_loan(style, section_type, (sec_num, sec_den)) or get_cell_for_section(
             pool, section_type, requested_time_sig=(sec_num, sec_den),
             rng=rng, next_section=next_section, prefer_generative=generative)
 

@@ -611,6 +611,19 @@ mod tests {
         assert_eq!(p.sections[0], ("intro".to_string(), 2, "dc_pulse_intro_4_4".to_string()));
     }
 
+    #[test]
+    fn a_borrowed_cell_follows_the_meter() {
+        let gen = GenerationManager::new();
+        for band in ["lord_snow"] {
+            let style = gen.style_names().iter().position(|s| s == band).unwrap() as i32;
+            for (meter, twin) in [((4, 4), "4_4"), ((3, 4), "3_4"), ((6, 8), "3_4"), ((5, 4), "4_4")] {
+                let r = GenRequest { style, song: 1, meter, ..req(7) };
+                let p = build_pattern(&gen, &r).expect("the song builds");
+                assert_eq!(p.sections[0].2, format!("{band}_slow_six_{twin}"), "{band} in {meter:?}");
+            }
+        }
+    }
+
     fn serve_once(worker: &GenWorker, seed: u64) -> Arc<Pattern> {
         assert!(worker.request(req(seed)), "request must be accepted on an empty queue");
         worker.recv_timeout(Duration::from_secs(5)).expect("worker delivers a pattern")

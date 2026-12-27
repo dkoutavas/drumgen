@@ -2459,7 +2459,7 @@ def _section_picks(style, section, seeds=20):
     pool = [c for c in get_pool(style) if c.get("source") != "imported"]
     for meter in METERS:
         for seed in range(seeds):
-            yield meter, get_section_loan(style, section) or get_cell_for_section(
+            yield meter, get_section_loan(style, section, meter) or get_cell_for_section(
                 pool, section, requested_time_sig=meter, rng=random.Random(seed),
                 prefer_generative=True)
 
@@ -2483,10 +2483,17 @@ class TestSectionLoans:
     def test_every_loan_names_a_builtin_cell_that_fits(self):
         for style, loans in SECTION_LOANS.items():
             assert style in STYLE_POOLS
-            for section, name in loans.items():
+            for section, names in loans.items():
                 wanted = {"blast"} if section == "blast" else set(SECTION_PREFERENCES[section])
-                assert CELLS[name].get("source") != "imported"
-                assert wanted & set(CELLS[name]["tags"]), f"{style}/{section}: {name}"
+                for name in names:
+                    assert CELLS[name].get("source") != "imported"
+                    assert wanted & set(CELLS[name]["tags"]), f"{style}/{section}: {name}"
+
+    def test_a_loan_follows_the_meter(self):
+        played = {meter: get_section_loan("lord_snow", "intro", meter)["name"][-3:]
+                  for meter in METERS}
+        assert played == {(4, 4): "4_4", (3, 4): "3_4", (6, 8): "3_4",
+                          (5, 4): "4_4", (6, 4): "4_4", (7, 8): "4_4"}
 
     def test_a_song_plays_the_loan(self):
         result = assemble_arrangement("raein", "2:blast", tempo=150, seed=1, humanize=0.0)
@@ -2523,13 +2530,27 @@ class TestSectionLoans:
 
 
 class TestSlowSix:
-    def test_the_six_beat_cycle_runs_over_the_bar_line(self):
-        """lord_snow_slow_six_4_4: a snare three beats after each kick, a kick
-        three beats after each snare, on every pass of the three bars."""
-        spine = sorted(((e[0] - 1) * 4 + e[1] - 1, e[3])
-                       for e in CELLS["lord_snow_slow_six_4_4"]["grid"]
-                       if e[2] == 0.0 and e[3] in ("kick", "snare"))
-        assert spine == [(0, "kick"), (3, "snare"), (6, "kick"), (9, "snare")]
+    @pytest.mark.parametrize("band", ["lord_snow"])
+    @pytest.mark.parametrize("meter", [4, 3])
+    def test_the_six_beat_cycle_runs_over_the_bar_line(self, band, meter):
+        """A snare three beats after each kick, a kick three beats after each
+        snare, on every pass, in both meters."""
+        cell = CELLS[f"{band}_slow_six_{meter}_4"]
+        spine = sorted(((e[0] - 1) * meter + e[1] - 1, e[3]) for e in cell["grid"]
+                       if e[3] in ("kick", "snare") and e[4] >= 0.95)
+        beats = meter * cell["num_bars"]
+        assert spine == [(b, "snare" if b % 6 else "kick") for b in range(0, beats, 3)]
+
+    @pytest.mark.parametrize("band", ["lord_snow"])
+    @pytest.mark.parametrize("meter", ["4/4", "3/4", "6/8"])
+    def test_a_short_intro_still_has_a_snare(self, band, meter):
+        """In 3/4 the 4/4 cell lost beat 4, so a 2-bar intro had no snare."""
+        with_snare = 0
+        for seed in range(20):
+            events = assemble_arrangement(band, f"2:intro@{meter}", tempo=168, seed=seed,
+                                          humanize=0.0)["events"]
+            with_snare += any(e[1] == "snare" for e in events)
+        assert with_snare >= 17
 
 
 class TestVerse:

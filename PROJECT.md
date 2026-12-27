@@ -126,11 +126,11 @@ PDF drum chart — the notation chain is proven end-to-end. lord_snow reads as
 "pretty confined": three cells don't span Erik Anderson's range yet; widen
 it as more Lord Snow material gets mined.
 
-Scale: 122 cells (33 probability grids, 5 Euclidean, 26 fills) across 30
+Scale: 123 cells (34 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 534 Python + 192 Rust tests green.
+cells, 539 Python + 193 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -234,7 +234,7 @@ in the engine, so the engine stays a faithful port.
 ```bash
 # Python side
 source .venv/bin/activate
-python -m pytest test_drumgen.py -q          # 534 tests
+python -m pytest test_drumgen.py -q          # 539 tests
 python validate_midi.py                      # pipeline sanity
 python export_cells.py                       # after ANY cell_library.py edit
 
@@ -377,8 +377,9 @@ with the scripts in §6):
   (*Riften*), measured from the stems (one snare every six ride strokes, the
   kick halfway) and then written by hand. Songs of `lord_snow` open, rest and
   end on it, in place of `feedback_wash_outro_4_4`. Heard in Bitwig on
-  2026-12-27 in a Lord Snow song, and it stays. It is weak
-  in 3/4 and 6/8, where the meter adapter cuts beat 4.
+  2026-12-27 in a Lord Snow song, and it stays. In 3/4 and 6/8 the meter
+  adapter cut beat 4 and the snare with it, so songs there now play
+  `lord_snow_slow_six_3_4`. That one is not heard yet.
 - The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.

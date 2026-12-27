@@ -10614,6 +10614,154 @@
         ]
       ]
     },
+    "lord_snow_slow_six_3_4": {
+      "name": "lord_snow_slow_six_3_4",
+      "tags": [
+        "lord_snow",
+        "intro",
+        "outro",
+        "sparse",
+        "atmospheric",
+        "quiet",
+        "generative"
+      ],
+      "time_sig": [
+        3,
+        4
+      ],
+      "num_bars": 2,
+      "humanize": 0.5,
+      "role": "groove",
+      "type": "probability",
+      "grid": [
+        [
+          1,
+          1,
+          0.0,
+          "ride",
+          0.93,
+          "soft"
+        ],
+        [
+          1,
+          2,
+          0.0,
+          "ride",
+          0.93,
+          "soft"
+        ],
+        [
+          1,
+          3,
+          0.0,
+          "ride",
+          0.93,
+          "soft"
+        ],
+        [
+          2,
+          1,
+          0.0,
+          "ride",
+          0.93,
+          "soft"
+        ],
+        [
+          2,
+          2,
+          0.0,
+          "ride",
+          0.93,
+          "soft"
+        ],
+        [
+          2,
+          3,
+          0.0,
+          "ride",
+          0.93,
+          "soft"
+        ],
+        [
+          1,
+          1,
+          0.0,
+          "kick",
+          0.95,
+          "normal"
+        ],
+        [
+          2,
+          1,
+          0.0,
+          "snare",
+          0.95,
+          "normal"
+        ],
+        [
+          1,
+          3,
+          0.75,
+          "kick",
+          0.35,
+          "soft",
+          "1:2"
+        ],
+        [
+          1,
+          2,
+          0.25,
+          "kick",
+          0.75,
+          "soft",
+          "2:2"
+        ],
+        [
+          1,
+          3,
+          0.75,
+          "kick",
+          0.8,
+          "soft",
+          "2:2"
+        ],
+        [
+          2,
+          2,
+          0.75,
+          "snare_ghost",
+          0.4,
+          "ghost"
+        ],
+        [
+          1,
+          1,
+          0.0,
+          "crash_1",
+          0.8,
+          "soft",
+          "1st"
+        ],
+        [
+          2,
+          3,
+          0.5,
+          "tom_floor",
+          0.8,
+          "soft",
+          "last"
+        ],
+        [
+          2,
+          3,
+          0.75,
+          "tom_floor",
+          0.8,
+          "normal",
+          "last"
+        ]
+      ]
+    },
     "lord_snow_slow_six_4_4": {
       "name": "lord_snow_slow_six_4_4",
       "tags": [
@@ -19538,113 +19686,258 @@
   },
   "section_loans": {
     "atdi": {
-      "intro": "dc_pulse_intro_4_4",
-      "outro": "dc_pulse_intro_4_4",
-      "atmospheric": "dc_pulse_intro_4_4",
-      "build": "daitro_quiet_build"
+      "intro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "outro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "atmospheric": [
+        "dc_pulse_intro_4_4"
+      ],
+      "build": [
+        "daitro_quiet_build"
+      ]
     },
     "black_metal": {
-      "blast": "liturgy_burst_beat"
+      "blast": [
+        "liturgy_burst_beat"
+      ]
     },
     "blast": {
-      "intro": "feedback_wash_outro_4_4",
-      "outro": "feedback_wash_outro_4_4",
-      "atmospheric": "blackmetal_atmospheric",
-      "build": "deafheaven_build_to_blast"
+      "intro": [
+        "feedback_wash_outro_4_4"
+      ],
+      "outro": [
+        "feedback_wash_outro_4_4"
+      ],
+      "atmospheric": [
+        "blackmetal_atmospheric"
+      ],
+      "build": [
+        "deafheaven_build_to_blast"
+      ]
     },
     "dbeat": {
-      "intro": "feedback_wash_outro_4_4",
-      "outro": "feedback_wash_outro_4_4",
-      "atmospheric": "blackmetal_atmospheric",
-      "build": "daitro_quiet_build"
+      "intro": [
+        "feedback_wash_outro_4_4"
+      ],
+      "outro": [
+        "feedback_wash_outro_4_4"
+      ],
+      "atmospheric": [
+        "blackmetal_atmospheric"
+      ],
+      "build": [
+        "daitro_quiet_build"
+      ]
     },
     "drive_like_jehu": {
-      "intro": "dc_pulse_intro_4_4",
-      "outro": "dc_pulse_intro_4_4",
-      "atmospheric": "dc_pulse_intro_4_4",
-      "build": "daitro_quiet_build"
+      "intro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "outro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "atmospheric": [
+        "dc_pulse_intro_4_4"
+      ],
+      "build": [
+        "daitro_quiet_build"
+      ]
     },
     "faraquet": {
-      "intro": "euro_bell_intro_4_4",
-      "outro": "euro_bell_intro_4_4",
-      "atmospheric": "euro_bell_intro_4_4",
-      "build": "daitro_quiet_build"
+      "intro": [
+        "euro_bell_intro_4_4"
+      ],
+      "outro": [
+        "euro_bell_intro_4_4"
+      ],
+      "atmospheric": [
+        "euro_bell_intro_4_4"
+      ],
+      "build": [
+        "daitro_quiet_build"
+      ]
     },
     "fugazi": {
-      "intro": "dc_pulse_intro_4_4",
-      "outro": "dc_pulse_intro_4_4",
-      "atmospheric": "dc_pulse_intro_4_4",
-      "build": "daitro_quiet_build"
+      "intro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "outro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "atmospheric": [
+        "dc_pulse_intro_4_4"
+      ],
+      "build": [
+        "daitro_quiet_build"
+      ]
     },
     "kidcrash": {
-      "intro": "euro_bell_intro_4_4",
-      "outro": "euro_bell_intro_4_4",
-      "atmospheric": "euro_bell_intro_4_4",
-      "build": "daitro_quiet_build"
+      "intro": [
+        "euro_bell_intro_4_4"
+      ],
+      "outro": [
+        "euro_bell_intro_4_4"
+      ],
+      "atmospheric": [
+        "euro_bell_intro_4_4"
+      ],
+      "build": [
+        "daitro_quiet_build"
+      ]
     },
     "liturgy": {
-      "intro": "feedback_wash_outro_4_4",
-      "outro": "feedback_wash_outro_4_4",
-      "atmospheric": "blackmetal_atmospheric",
-      "build": "deafheaven_build_to_blast"
+      "intro": [
+        "feedback_wash_outro_4_4"
+      ],
+      "outro": [
+        "feedback_wash_outro_4_4"
+      ],
+      "atmospheric": [
+        "blackmetal_atmospheric"
+      ],
+      "build": [
+        "deafheaven_build_to_blast"
+      ]
     },
     "lord_snow": {
-      "intro": "lord_snow_slow_six_4_4",
-      "outro": "lord_snow_slow_six_4_4",
-      "atmospheric": "lord_snow_slow_six_4_4",
-      "blast": "emoviolence_blast_crash"
+      "intro": [
+        "lord_snow_slow_six_4_4",
+        "lord_snow_slow_six_3_4"
+      ],
+      "outro": [
+        "lord_snow_slow_six_4_4",
+        "lord_snow_slow_six_3_4"
+      ],
+      "atmospheric": [
+        "lord_snow_slow_six_4_4",
+        "lord_snow_slow_six_3_4"
+      ],
+      "blast": [
+        "emoviolence_blast_crash"
+      ]
     },
     "noise_rock": {
-      "build": "unwound_dynamics"
+      "build": [
+        "unwound_dynamics"
+      ]
     },
     "post_punk": {
-      "intro": "motorik_pulse_intro_4_4",
-      "outro": "motorik_pulse_intro_4_4",
-      "atmospheric": "motorik_pulse_intro_4_4",
-      "build": "motorik_build"
+      "intro": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "outro": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "atmospheric": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "build": [
+        "motorik_build"
+      ]
     },
     "posthardcore": {
-      "intro": "dc_pulse_intro_4_4",
-      "outro": "dc_pulse_intro_4_4",
-      "atmospheric": "dc_pulse_intro_4_4",
-      "build": "daitro_quiet_build"
+      "intro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "outro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "atmospheric": [
+        "dc_pulse_intro_4_4"
+      ],
+      "build": [
+        "daitro_quiet_build"
+      ]
     },
     "preoccupations": {
-      "intro": "motorik_pulse_intro_4_4",
-      "outro": "motorik_pulse_intro_4_4",
-      "atmospheric": "motorik_pulse_intro_4_4",
-      "build": "motorik_build"
+      "intro": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "outro": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "atmospheric": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "build": [
+        "motorik_build"
+      ]
     },
     "q_and_not_u": {
-      "intro": "dc_pulse_intro_4_4",
-      "outro": "dc_pulse_intro_4_4",
-      "atmospheric": "dc_pulse_intro_4_4",
-      "build": "daitro_quiet_build"
+      "intro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "outro": [
+        "dc_pulse_intro_4_4"
+      ],
+      "atmospheric": [
+        "dc_pulse_intro_4_4"
+      ],
+      "build": [
+        "daitro_quiet_build"
+      ]
     },
     "raein": {
-      "intro": "euro_bell_intro_4_4",
-      "outro": "euro_bell_intro_4_4",
-      "atmospheric": "euro_bell_intro_4_4",
-      "build": "daitro_quiet_build",
-      "blast": "daitro_blast_release"
+      "intro": [
+        "euro_bell_intro_4_4"
+      ],
+      "outro": [
+        "euro_bell_intro_4_4"
+      ],
+      "atmospheric": [
+        "euro_bell_intro_4_4"
+      ],
+      "build": [
+        "daitro_quiet_build"
+      ],
+      "blast": [
+        "daitro_blast_release"
+      ]
     },
     "shame": {
-      "intro": "motorik_pulse_intro_4_4",
-      "outro": "motorik_pulse_intro_4_4",
-      "atmospheric": "motorik_pulse_intro_4_4",
-      "build": "motorik_build"
+      "intro": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "outro": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "atmospheric": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "build": [
+        "motorik_build"
+      ]
     },
     "wipers": {
-      "intro": "motorik_pulse_intro_4_4",
-      "outro": "motorik_pulse_intro_4_4",
-      "atmospheric": "motorik_pulse_intro_4_4",
-      "build": "motorik_build"
+      "intro": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "outro": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "atmospheric": [
+        "motorik_pulse_intro_4_4"
+      ],
+      "build": [
+        "motorik_build"
+      ]
     },
     "zona": {
-      "intro": "zona_atmos_4_4",
-      "outro": "zona_atmos_4_4",
-      "atmospheric": "zona_atmos_4_4",
-      "blast": "zona_bomb_blast_4_4"
+      "intro": [
+        "zona_atmos_4_4"
+      ],
+      "outro": [
+        "zona_atmos_4_4"
+      ],
+      "atmospheric": [
+        "zona_atmos_4_4"
+      ],
+      "blast": [
+        "zona_bomb_blast_4_4"
+      ]
     }
   },
   "forms": [

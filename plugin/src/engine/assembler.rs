@@ -921,7 +921,7 @@ pub fn assemble_arrangement(
         // say so.
         // A loan outranks the pool: it exists because the pool cannot serve
         // this section.
-        let picked = library.section_loan(style, &section.section_type).or_else(|| {
+        let picked = library.section_loan(style, &section.section_type, (sec_num, sec_den)).or_else(|| {
             library.get_cell_for_section(
                 &pool, &section.section_type,
                 Some((sec_num, sec_den)), &mut rng, next_section, generative,
