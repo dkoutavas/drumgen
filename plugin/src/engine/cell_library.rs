@@ -53,6 +53,9 @@ struct RawExport {
     cells: HashMap<String, RawCell>,
     style_pools: HashMap<String, Vec<String>>,
     section_preferences: HashMap<String, Vec<String>>,
+    /// style -> section -> the cell that replaces the pool there.
+    #[serde(default)]
+    section_loans: HashMap<String, HashMap<String, String>>,
     /// Song-form templates (arrangement_gen.py), in FORM stepper order.
     #[serde(default)]
     forms: Vec<FormTemplate>,
@@ -63,6 +66,7 @@ pub struct CellLibrary {
     cells: HashMap<String, Cell>,
     style_pools: HashMap<String, Vec<String>>,
     section_preferences: HashMap<String, Vec<String>>,
+    section_loans: HashMap<String, HashMap<String, String>>,
     style_names: Vec<String>,
     forms: Vec<FormTemplate>,
 }
@@ -95,6 +99,7 @@ impl CellLibrary {
             cells,
             style_pools: raw.style_pools,
             section_preferences: raw.section_preferences,
+            section_loans: raw.section_loans,
             style_names,
             forms: raw.forms,
         }
@@ -322,6 +327,12 @@ impl CellLibrary {
             .get(section_type)
             .map(|v| v.as_slice())
             .unwrap_or(&[])
+    }
+
+    /// The cell the style borrows for the section, if any. SECTION_LOANS in
+    /// cell_library.py says why a loan exists.
+    pub fn section_loan(&self, style: &str, section_type: &str) -> Option<&Cell> {
+        self.cells.get(self.section_loans.get(style)?.get(section_type)?)
     }
 
     /// Score a cell against section preferences and pick the best match.

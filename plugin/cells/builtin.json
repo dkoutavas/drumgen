@@ -10467,7 +10467,6 @@
       "tags": [
         "lord_snow",
         "emoviolence",
-        "blast",
         "intense",
         "extreme"
       ],
@@ -19298,6 +19297,20 @@
       "groovy",
       "melodic"
     ]
+  },
+  "section_loans": {
+    "black_metal": {
+      "blast": "liturgy_burst_beat"
+    },
+    "lord_snow": {
+      "blast": "emoviolence_blast_crash"
+    },
+    "raein": {
+      "blast": "daitro_blast_release"
+    },
+    "zona": {
+      "blast": "zona_bomb_blast_4_4"
+    }
   },
   "forms": [
     {

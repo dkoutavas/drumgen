@@ -173,6 +173,11 @@ impl GenerationManager {
         Some((arrangement_gen::form_name(template, form_seed), arr))
     }
 
+    /// True if the named cell is a blast. The screen says BLAST only then.
+    pub fn is_blast(&self, cell_name: &str) -> bool {
+        self.library.get_cell(cell_name).is_some_and(|c| c.has_tag("blast"))
+    }
+
     /// Number of available styles.
     #[cfg(test)]
     pub fn num_styles(&self) -> usize {

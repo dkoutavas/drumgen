@@ -9,7 +9,7 @@ import sys
 # Ensure the project root is on sys.path so cell_library can be imported
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from cell_library import CELLS, STYLE_POOLS, SECTION_PREFERENCES
+from cell_library import CELLS, STYLE_POOLS, SECTION_LOANS, SECTION_PREFERENCES
 from arrangement_gen import FORMS
 
 
@@ -94,6 +94,8 @@ def build_export():
         "cells": builtin_cells,
         "style_pools": pruned_pools,
         "section_preferences": {sec: list(tags) for sec, tags in sorted(SECTION_PREFERENCES.items())},
+        # Exported styles only: a CLI alias has no reader in the plugin.
+        "section_loans": {s: loans for s, loans in sorted(SECTION_LOANS.items()) if s in pruned_pools},
         # Song-form templates (arrangement_gen.py), as a list: the order is the
         # plugin's FORM stepper order.
         "forms": [{"key": key, **form} for key, form in FORMS.items()],

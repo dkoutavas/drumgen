@@ -885,7 +885,8 @@ fn block_colours(kind: &str) -> (egui::Color32, egui::Color32) {
         "build" => (rgb(0x25, 0x71, 0x79), TEXT),
         "verse" => (rgb(0x38, 0xB7, 0x64), BG),
         "drive" => (rgb(0xEF, 0x7D, 0x57), BG),
-        "chorus" => (rgb(0x73, 0xEF, 0xF7), BG),
+        // "peak" is a blast section of a style that does not blast (worker.rs).
+        "chorus" | "peak" => (rgb(0x73, 0xEF, 0xF7), BG),
         "blast" => (rgb(0xB1, 0x3E, 0x53), TEXT),
         "breakdown" => (rgb(0x5D, 0x27, 0x5D), TEXT),
         "fill" => (TEXT, BG),
@@ -1467,7 +1468,7 @@ mod tests {
             };
             0.2126 * part(c.r()) + 0.7152 * part(c.g()) + 0.0722 * part(c.b())
         };
-        for kind in params::SECTIONS.iter().chain([&""]) {
+        for kind in params::SECTIONS.iter().chain([&"peak", &""]) {
             let (fill, text) = block_colours(kind);
             let (a, b) = (light(fill), light(text));
             let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);

@@ -571,7 +571,7 @@ def _lord_snow_blast_lift():
     ]
     return {
         "name": "lord_snow_blast_lift",
-        "tags": ["lord_snow", "emoviolence", "blast", "intense", "extreme"],
+        "tags": ["lord_snow", "emoviolence", "intense", "extreme"],
         "time_sig": (4, 4),
         "num_bars": 1,
         "humanize": 0.4,
@@ -4044,6 +4044,27 @@ SECTION_PREFERENCES = {
     "fill": ["fill"],
     "outro": ["sparse", "atmospheric", "quiet"],
 }
+
+# Loans: the cell a style plays in one section IN PLACE of its pool, because
+# the pool has no cell that suits the section, or not in every meter. The pools
+# stay as they are on purpose: a loop picks from the pool by seed, so a longer
+# pool changes every saved loop of the style. Only songs read this table.
+# When a style gets its own cell for a section, remove the entry here.
+SECTION_LOANS = {
+    # Its only 7/8 cell is a quiet one, and a 7/8 blast played that.
+    "black_metal": {"blast": "liturgy_burst_beat"},
+    # Its loudest cell has one kick per quarter note, which is no blast.
+    "lord_snow": {"blast": "emoviolence_blast_crash"},
+    "raein": {"blast": "daitro_blast_release"},
+    # Same as black_metal: its 6/8 and 7/8 cells do not blast.
+    "zona": {"blast": "zona_bomb_blast_4_4"},
+}
+
+
+def get_section_loan(style, section_type):
+    """The cell the style borrows for the section, or None."""
+    name = SECTION_LOANS.get(style.lower(), {}).get(section_type.lower())
+    return CELLS[name] if name else None
 
 
 def _suggest_match(name, options, n=3):

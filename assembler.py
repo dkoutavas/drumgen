@@ -2,8 +2,8 @@ import random
 
 import sys
 
-from cell_library import (get_cell, get_fill_cells, get_pool, get_cell_for_section, STYLE_MAP, STYLE_POOLS,
-                          SECTION_PREFERENCES)
+from cell_library import (get_cell, get_fill_cells, get_pool, get_cell_for_section, get_section_loan, STYLE_MAP,
+                          STYLE_POOLS, SECTION_PREFERENCES)
 from humanizer import Humanizer, get_cluster_amount, infer_section_type
 from midi_engine import position_to_ticks, get_time_sig_for_bar, DEFAULT_PPQ
 
@@ -829,9 +829,11 @@ def assemble_arrangement(style, arrangement_str, tempo=120, time_sig="4/4",
         # same groove as the verse, eight bars louder. blast_traditional
         # scores 7 for a blast section against prob_screamo_4_4's 3 — let the
         # score say so.
-        cell = get_cell_for_section(pool, section_type, requested_time_sig=(sec_num, sec_den),
-                                    rng=rng, next_section=next_section,
-                                    prefer_generative=generative)
+        # A loan outranks the pool: it exists because the pool cannot serve
+        # this section.
+        cell = get_section_loan(style, section_type) or get_cell_for_section(
+            pool, section_type, requested_time_sig=(sec_num, sec_den),
+            rng=rng, next_section=next_section, prefer_generative=generative)
 
         if cell is None:
             # Silence section — advance bar counter, emit nothing
@@ -842,8 +844,8 @@ def assemble_arrangement(style, arrangement_str, tempo=120, time_sig="4/4",
         used_cells.append(cell)
 
         if tuple(cell.get("time_sig", (4, 4))) != (sec_num, sec_den):
-            print(f"Warning: section '{section_type}' using {cell['time_sig'][0]}/{cell['time_sig'][1]} "
-                  f"cell '{cell['name']}' for {sec_num}/{sec_den} — no matching cell", file=sys.stderr)
+            print(f"Warning: section '{section_type}' plays {cell['time_sig'][0]}/{cell['time_sig'][1]} "
+                  f"cell '{cell['name']}' in {sec_num}/{sec_den}, cut or repeated to fit", file=sys.stderr)
 
         is_prob = cell.get("type") == "probability"
         is_euclid = cell.get("type") == "euclidean"

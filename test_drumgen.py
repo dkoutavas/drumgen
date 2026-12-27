@@ -14,8 +14,8 @@ from assembler import (
     _consolidate_time_signatures, _adapt_to_bar, LAYER_GROUPS,
 )
 from cell_library import (
-    CELLS, STYLE_POOLS, SECTION_PREFERENCES,
-    get_cell, get_pool, get_cell_for_section, get_fill_cells,
+    CELLS, STYLE_POOLS, SECTION_LOANS, SECTION_PREFERENCES,
+    get_cell, get_pool, get_cell_for_section, get_section_loan, get_fill_cells,
 )
 from humanizer import Humanizer, get_cluster_amount, infer_section_type
 from midi_engine import position_to_ticks, calculate_bar_start_ticks, write_midi, DEFAULT_PPQ, unique_filepath
@@ -2445,6 +2445,63 @@ class TestSectionDriftKeys:
         from humanizer import _SECTION_DRIFT, _SECTION_TYPE_TAGS
         reachable = set(SECTION_PREFERENCES) | {sec for sec, _ in _SECTION_TYPE_TAGS}
         assert sorted(set(_SECTION_DRIFT) - reachable) == []
+
+
+# ── Section loans and true labels (docs/label-and-style-review.md) ──────────
+
+METERS = [(4, 4), (3, 4), (5, 4), (6, 4), (7, 8), (6, 8)]
+
+
+def _section_picks(style, section, seeds=20):
+    """Every (meter, cell) that the style plays in the section as the plugin
+    picks it: built-in cells only (mined ones differ per machine), generative."""
+    import random
+    pool = [c for c in get_pool(style) if c.get("source") != "imported"]
+    for meter in METERS:
+        for seed in range(seeds):
+            yield meter, get_section_loan(style, section) or get_cell_for_section(
+                pool, section, requested_time_sig=meter, rng=random.Random(seed),
+                prefer_generative=True)
+
+
+def _hits_per_quarter(cell, instrument=None):
+    """Hits per quarter note, on average. Without an instrument, a soft hit
+    counts as a part of a loud one, so the number says how busy the cell is."""
+    weight = {"ghost": 0.25, "soft": 0.5, "normal": 0.8, "accent": 1.0}
+    if cell.get("type") == "probability":
+        hits = [(inst, p, v) for _, _, _, inst, p, v, _ in _normalize_grid(cell)]
+    else:
+        hits = [(h[-2], 1, h[-1]) for h in cell["hits"]]
+    num, den = cell["time_sig"]
+    quarters = cell["num_bars"] * num * 4 / den
+    if instrument:
+        return sum(p for inst, p, _ in hits if inst == instrument) / quarters
+    return sum(p * weight[v] for _, p, v in hits) / quarters
+
+
+class TestSectionLoans:
+    def test_every_loan_names_a_builtin_cell_that_fits(self):
+        for style, loans in SECTION_LOANS.items():
+            assert style in STYLE_POOLS
+            for section, name in loans.items():
+                wanted = {"blast"} if section == "blast" else set(SECTION_PREFERENCES[section])
+                assert CELLS[name].get("source") != "imported"
+                assert wanted & set(CELLS[name]["tags"]), f"{style}/{section}: {name}"
+
+    def test_a_song_plays_the_loan(self):
+        result = assemble_arrangement("raein", "2:blast", tempo=150, seed=1, humanize=0.0)
+        kicks = [e for e in result["events"] if e[1] == "kick"]
+        assert "daitro_blast_release" not in STYLE_POOLS["raein"]
+        assert len(kicks) >= 1.5 * 8, "raein has no blast of its own"
+
+    def test_a_cell_that_blasts_by_tag_blasts_by_note(self):
+        """The plugin says BLAST when the cell has the tag, so the tag has to be
+        true for every cell that can win. The basic blast has 2 of each."""
+        for style in STYLE_POOLS:
+            for meter, cell in _section_picks(style, "blast"):
+                if "blast" in cell["tags"]:
+                    for drum in ("kick", "snare"):
+                        assert _hits_per_quarter(cell, drum) >= 1.5, (style, meter, cell["name"])
 
 
 # ── GUI pattern preview (pattern_text.py) ────────────────────────────────────

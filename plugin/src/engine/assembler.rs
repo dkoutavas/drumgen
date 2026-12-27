@@ -908,10 +908,15 @@ pub fn assemble_arrangement(
         // groove as the verse, eight bars louder. blast_traditional scores 7
         // for a blast section against prob_screamo_4_4's 3 — let the score
         // say so.
-        let cell = match library.get_cell_for_section(
-            &pool, &section.section_type,
-            Some((sec_num, sec_den)), &mut rng, next_section, generative,
-        ) {
+        // A loan outranks the pool: it exists because the pool cannot serve
+        // this section.
+        let picked = library.section_loan(style, &section.section_type).or_else(|| {
+            library.get_cell_for_section(
+                &pool, &section.section_type,
+                Some((sec_num, sec_den)), &mut rng, next_section, generative,
+            )
+        });
+        let cell = match picked {
             Some(c) => c,
             None => {
                 // Silence section
@@ -925,13 +930,14 @@ pub fn assemble_arrangement(
 
         // The section's bar grid stays at the REQUESTED meter (it is what the
         // arrangement asked for and what the host follows); when no cell in the
-        // pool matches, the fallback cell's own meter differs and the groove
-        // reads oddly against that grid. Python prints the same warning.
+        // pool matches, or the style borrows one, the cell's own meter differs
+        // and the groove reads oddly against that grid. Python prints the same
+        // warning.
         if cell.time_sig != (sec_num, sec_den) {
             nih_plug::nih_log!(
-                "drumgen: section '{}' has no {}/{} cell — using {}/{} cell '{}'",
-                section.section_type, sec_num, sec_den,
-                cell.time_sig.0, cell.time_sig.1, cell.name
+                "drumgen: section '{}' plays {}/{} cell '{}' in {}/{}, cut or repeated to fit",
+                section.section_type, cell.time_sig.0, cell.time_sig.1, cell.name,
+                sec_num, sec_den
             );
         }
 

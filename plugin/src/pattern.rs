@@ -54,8 +54,8 @@ pub struct Pattern {
     pub arrangement: String,
     /// Song-mode section map: (section_type, bars, cell_name) in order, empty
     /// in loop mode. The GUI walks this to label the viewed bar. `cell_name`
-    /// is what actually PLAYS; `section_type` is only what the song form asked
-    /// for, and the two diverge whenever a style cannot serve the section.
+    /// is what actually PLAYS; `section_type` is what the song form asked for,
+    /// except that a "blast" without a blast cell is a "peak" (worker.rs).
     pub sections: Vec<(String, i32, String)>,
 }
 

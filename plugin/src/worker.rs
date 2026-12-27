@@ -335,13 +335,20 @@ fn build_pattern(gen: &GenerationManager, req: &GenRequest) -> Option<Pattern> {
             let home = if req.meter == (0, 0) { (4, 4) } else { req.meter };
             // Pair each section with the cell that actually won it, so the
             // GUI reports what is PLAYING rather than what the form asked
-            // for (a style with no blast cell must not be labelled BLAST).
+            // for. 18 of the 30 styles have no blast: their loudest section is
+            // a "peak" on screen. The arrangement string keeps "blast", because
+            // that is the word songs.txt understands.
             let secs = crate::engine::assembler::parse_arrangement(&arr, home)
                 .into_iter()
                 .enumerate()
                 .map(|(i, sec)| {
                     let cell = res.section_cells.get(i).cloned().unwrap_or_default();
-                    (sec.section_type, sec.bars, cell)
+                    let label = if sec.section_type == "blast" && !gen.is_blast(&cell) {
+                        "peak".to_string()
+                    } else {
+                        sec.section_type
+                    };
+                    (label, sec.bars, cell)
                 })
                 .collect();
             (name, arr, secs)
@@ -562,6 +569,34 @@ mod tests {
             form_seed: 0,
             meter_auto: true,
             generation: seed,
+        }
+    }
+
+    /// The screen may say BLAST only over a blast, in every meter. The user saw
+    /// the label over cells that were no blast in 20 of 30 styles.
+    #[test]
+    fn blast_is_on_screen_only_for_the_styles_that_blast() {
+        let blasting = [
+            "black_metal", "blast", "city_of_caterpillar", "daitro", "deafheaven", "emoviolence",
+            "euro_screamo", "liturgy", "lord_snow", "raein", "screamo", "zona",
+        ];
+        let stop_go = crate::params::SONGS.iter().position(|s| s.0 == "Stop/Go").unwrap() as i32;
+        let gen = GenerationManager::new();
+        for style in 0..gen.num_styles() as i32 {
+            for meter in [(4, 4), (3, 4), (5, 4), (6, 4), (7, 8), (6, 8)] {
+                for seed in 0..5 {
+                    let r = GenRequest { style, meter, song: stop_go, ..req(seed) };
+                    let p = build_pattern(&gen, &r).expect("the song builds");
+                    let want = if blasting.contains(&p.style_name.as_str()) { "blast" } else { "peak" };
+                    let blasts: Vec<_> =
+                        p.sections.iter().filter(|s| s.0 == "blast" || s.0 == "peak").collect();
+                    assert_eq!(blasts.len(), 3, "Stop/Go has three blast sections");
+                    for (label, _, cell) in blasts {
+                        assert_eq!(label, want, "{} in {meter:?}: {cell}", p.style_name);
+                    }
+                    assert!(p.arrangement.contains(":blast"), "songs.txt knows no other word");
+                }
+            }
         }
     }
 
