@@ -80,9 +80,9 @@ The author's ear is the training signal, applied at authoring time.
 
 ## 4. Where it stands (2026-12-27)
 
-The work of 2026-12-27 is on `plugin-hardening`, in
-[PR #3](https://github.com/dkoutavas/drumgen/pull/3), open and not merged. It
-holds the simpler editor (one LOOP / SONG switch, pads you edit in place, one
+The work of 2026-12-27 is on `main`, merged on that evening with
+[PR #3](https://github.com/dkoutavas/drumgen/pull/3) after the author used it in
+Bitwig. It holds the simpler editor (one LOOP / SONG switch, pads you edit in place, one
 timeline), PEAK for a blast section that does not blast, looser blasts,
 borrowed quiet cells for songs (`docs/label-and-style-review.md`), and the
 first quiet cells measured on records with brainsnares. SAVE JAM starts with
@@ -91,7 +91,7 @@ the loop you started on, and Lord Snow has its own loud chorus.
 The author used the new editor in Bitwig and liked a Lord Snow song with the
 4/4 quiet cell. The final build ran in Bitwig on the same evening. In one pass,
 the author switched through five pads, changed them about 30 times while they
-played, and saved the jam six times. The log shows no error. §8 lists what is
+played, and saved the jam eight times. The log shows no error. §8 lists what is
 still open.
 
 The goal of the next sessions is to jam a Kidcrash or Lord Snow song: one loop,
@@ -106,7 +106,7 @@ listening pass (the final dice commit was waived onto the tag on his call,
 covered by the permutation + audibility tests). CI builds Linux / Windows /
 macOS artifacts and cuts the GitHub Release from a tag.
 
-`main` stands at the 2026-10-12 no-DAW session ([PR #1](https://github.com/dkoutavas/drumgen/pull/1)
+Before that, `main` took the 2026-10-12 no-DAW session ([PR #1](https://github.com/dkoutavas/drumgen/pull/1)
 and PR #2, merged after green CI on all three platforms). It also holds the
 2026-10-02 review pass and the first part of the 2026-08-01 session below. Much
 of that is still unheard (§8).
@@ -353,20 +353,13 @@ Use it for anything ambiguous or risky; it earns its cost.
    `~/drumgen_output/drumgen.log`: `SWAP -> pad` is a switch, `bank edited` is a
    change on a pad. Count only sessions with a `JAM START` line, because older
    builds never wrote one.
-2. If the author says that the build is good, merge
-   [PR #3](https://github.com/dkoutavas/drumgen/pull/3). If something feels
-   wrong, correct it on `plugin-hardening` first.
-3. Do the work below on a new branch from `main` after the merge. Before the
-   merge, it makes PR #3 larger with work that nobody heard.
-4. Close two gaps of SAVE JAM. That first session met both:
-   - A save while the transport plays writes one pass of the last pattern, not
-     the played length: 25 bars in place of 42. All six saves were like that. The
-     open stretch needs the current position as its end (`stitch` in `jam.rs`).
-   - A pad that changes during the jam has its last sound in the whole file. So
-     the file does not hold what the author heard. For that, the ring must keep
-     patterns, not slot numbers. Make a plan first, because this touches memory
-     on the audio thread.
-5. If the three parts get used, write one breakdown for Lord Snow and one for
+2. Start a new branch from `main`. Do not continue on `plugin-hardening`.
+3. Close the two gaps of SAVE JAM. `docs/save-jam-gaps.md` has the plan:
+   - A save while the transport plays gives the last part the wrong length: 25
+     bars in place of 42. This is a small correction. Do it first.
+   - A pad that changes during the jam has its last sound in the whole file. The
+     author must choose an option before you write code.
+4. If the three parts get used, write one breakdown for Lord Snow and one for
    Kidcrash:
    - Measure the loud, slow bars in the brainsnares data (`work/bars/`) or in
      the mined cells with the tag `breakdown`, then write the cell by hand.
@@ -374,7 +367,7 @@ Use it for anything ambiguous or risky; it earns its cost.
      because a longer pool changes saved loops. 4/4 is enough to start.
    - All songs of that style then play the new breakdown, also saved ones. This
      is intended. Change the names in `test_the_three_parts_to_jam_on` with it.
-6. Correct three small code faults. They need no listening:
+5. Correct three small code faults. They need no listening:
    - `grid_cells` in `editor.rs` draws an early downbeat in the bar before
      (item 5 of the 2026-08-01 queue). Look at it with `scripts/editor-shots.sh`.
    - `midi_reader.py --retag` erases hand-made tags, for example `mined` and
@@ -383,12 +376,12 @@ Use it for anything ambiguous or risky; it earns its cost.
      `CLAUDE.md`.
    - `app.py` still detects WSL by `/mnt/c`. Use `is_wsl` in
      `platform_paths.py`, and run `scripts/gui-smoke.py`.
-7. Ask the author for one decision: five cells change their HUMANIZE amount from
+6. Ask the author for one more decision: five cells change their HUMANIZE amount from
    bar to bar (`humanize_per_bar`). The export drops that field, so the plugin
    plays them with one even feel. A correction changes the feel of saved loops.
 
-Do not tag v0.3.0 as a part of the merge. A tag publishes a release, so it needs
-a yes from the author (item 6 of the 2026-08-01 queue).
+The tag v0.3.0 is not set. A tag publishes a release, so it needs a yes from the
+author (item 6 of the 2026-08-01 queue).
 
 ### Waiting for the author's ears
 
@@ -536,8 +529,7 @@ The 2026-08-01 queue, in order:
    The two-bar view draws a downbeat that lands a hair early as the last
    sixteenth of the bar before (`grid_cells`). Sections that push, such as a
    chorus, show it often. The notes are right.
-6. Tag v0.3.0 after `plugin-hardening` is merged into `main` and the author
-   says yes. Open entries in the lists above do not block it if the author
+6. Tag v0.3.0 when the author says yes. The merge into `main` is done. Open entries in the lists above do not block it if the author
    accepts them: bump `plugin/Cargo.toml`
    from `0.3.0-dev` and tag (CI refuses a tag that disagrees with it).
 
@@ -655,5 +647,6 @@ and gives the drums to a human drummer later.
 *Documentation map: `README.md` (install + usage), `CLAUDE.md` (repo
 conventions, commands, architecture detail), `BITWIG.md` (wiring, recording,
 yabridge), `NOTATION.md` (drummer handoff), `docs/generated-arrangements.md` (song forms: design and decisions, built),
-`docs/label-and-style-review.md` (labels, loans and blasts: the reasons, built), `styles/drumgen-style-dna.md`
+`docs/label-and-style-review.md` (labels, loans and blasts: the reasons, built),
+`docs/save-jam-gaps.md` (two gaps of SAVE JAM: a plan, not built), `styles/drumgen-style-dna.md`
 (genre rhythmic vocabulary reference).*
