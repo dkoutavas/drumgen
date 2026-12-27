@@ -127,7 +127,7 @@ Scale: 121 cells (32 probability grids, 5 Euclidean, 26 fills) across 30
 plugin style pools (33 Python pools incl. 3 CLI-only aliases), 9 built-in song
 forms plus unlimited user forms plus 6 generated-form shapes, ~10,000 lines of
 Rust (plugin + engine), ~6,300 lines of Python engine/tools plus 4,200 of
-cells, 520 Python + 175 Rust tests green.
+cells, 520 Python + 181 Rust tests green.
 
 The 2026-10-12 session had no DAW, so it turned "unverified" into "verified
 without ears" where a Linux box could, and built what needs no host:
@@ -182,7 +182,7 @@ was the first two; it is clean now and CI runs it.
 | Meter | a promise, never a filter: host time signature followed live in Auto; forced 3/4 · 4/4 · 5/4 · 6/4 · 6/8 · 7/8; per-section `@N/M`; fallback cells adapt to the requested bar |
 | Pattern bank | 16 pads (MIDI notes 36–51 + GUI), stored param snapshots (song and form included), bar-quantized switching, persists with the project, patterns regenerate from seeds |
 | Session log | `~/drumgen_output/drumgen.log`: one line per decision (triggers, swaps, bank exits, dirty causes, generations), every song or form as a `songs.txt` line |
-| GUI | 8-bit (Sweetie-16 + Press Start 2P), 720×440 resizable, one LOOP / SONG switch (songs filed under six layouts), NEW BEAT + PREVIOUS, horizon strip w/ sweeping playhead cursor, telegraph countdown, bank row, step grid, pageable bars |
+| GUI | 8-bit (Sweetie-16 + Press Start 2P), 720×440 resizable, one LOOP / SONG switch (songs filed under six layouts), NEW BEAT + PREVIOUS, bank row, countdown line, one timeline of coloured sections w/ playhead, lanes for this bar and the next (height = loudness) |
 | Export | SAVE .MID (hand-rolled SMF, file named after the song or form) + `on_save` hook → auto MusicXML score |
 | No-DAW checks | Streamlit smoke test, before/after audio renders, cell and form auditions, plugin editor screenshots (`scripts/`) |
 | Notation | `notation.py` → MusicXML → MuseScore 4 (installed via Flatpak) → PDF |
@@ -335,7 +335,7 @@ From 2026-10-18 (the merge that brought the jam recorder across):
   sound from bar 1 (the origin re-anchors to the timeline on start).
 - The drum-channel MIDI guard: notes on the drum channel must not fire pads.
 
-From 2026-12-27 (editor simplification, steps 1 and 2 of 5; seen in the
+From 2026-12-27 (editor simplification, steps 1 to 3 of 5; seen in the
 headless standalone build only):
 
 - LOOP / SONG in Bitwig: is every hand-written song under the layout where you
@@ -343,6 +343,8 @@ headless standalone build only):
 - One click on a layout can write two host params (Song and Form). Does one
   undo in Bitwig take you back, or two?
 - Keep by clicking an empty pad: does a stray click in a jam bother you?
+- The timeline: can you read the countdown from where you stand with the
+  guitar? Do you miss the four-bar strip or the `?` panel?
 
 From 2026-10-12 (renders were sent with listening sheets; regenerate them
 with the scripts in §6):
@@ -357,8 +359,7 @@ with the scripts in §6):
 - The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.
-- The help pass: hover texts at Bitwig's scale and tooltip delay, and the
-  `?` overlay. Does it explain the bank to someone who has not used it?
+- The help pass: hover texts at Bitwig's scale and tooltip delay.
 
 From 2026-10-02:
 
@@ -370,7 +371,7 @@ From 2026-10-02:
   rewind, play: sound from bar 1. Loop a region across a pad switch.
 - Clicking an empty pad while a pad plays copies that pad. Drag a knob: one undo step.
 - Playback across a tempo ramp; a host in 9/8 or 12/8 under Auto; a 7/4 bar in
-  the step grid.
+  the lanes.
 - Open question, not a bug report: drumgen consumes the track's incoming notes
   as pad triggers and forwards none. Check that finger-drumming through the
   chain behaves the way you want.
@@ -408,7 +409,8 @@ The 2026-08-01 queue, in order:
 2. ~~GUI help pass~~ built 2026-10-12: every control's hover names its state
    and what a click does (greyed-out ones say why), pad hovers name what the
    pad holds, and a `?` overlay explains build-then-jam with the pad colour
-   legend. Seen via `scripts/editor-shots.sh`; the test is whether the next
+   legend. The overlay went on 2026-12-27, when keeping a pad became one click.
+   Seen via `scripts/editor-shots.sh`; the test is whether the next
    person to meet the bank gets it without being told.
 3. ~~Generated arrangements~~ built 2026-10-12 (CLI, engine port, plugin
    controls, bank), see `docs/generated-arrangements.md`. What is left is the

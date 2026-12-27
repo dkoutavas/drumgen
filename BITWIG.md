@@ -111,8 +111,7 @@ Song, Form and Form Seed. Form overrides Song, and both at Off is a loop.
 
 ## 3b. The pattern bank: switching grooves while it plays
 
-Sixteen pads sit in the bank row under the knobs. The `?` button next to the
-logo opens a short version of this section, with the pad colours; hovering a
+Sixteen pads sit in the bank row under the knobs. Hovering a
 pad says what it holds and what a click will do. A pad is a snapshot of the
 sound: style, humanize, bars, seed, swing, meter, fill, song and form. Tempo is not
 stored, a pad regenerates at whatever the transport says.
@@ -123,8 +122,8 @@ stored, a pad regenerates at whatever the transport says.
   first.
 - **Play:** click a pad, or send the track MIDI note 36 to 51 (C1 to D#2 in
   Bitwig's note names, where middle C is C3). The switch lands on the next
-  barline of what is playing: the pad blinks while it waits, and the telegraph
-  line reads `▶ SLOT n NEXT BAR`. A pad that is still generating waits, the press
+  barline of what is playing: the pad blinks while it waits, and the big
+  line reads `▶ PAD n NEXT BAR`. A pad that is still generating waits, the press
   is not lost.
 - **Clear:** right-click a pad.
 - **Leaving the bank:** touching a knob or a button above the pads hands playback back to the

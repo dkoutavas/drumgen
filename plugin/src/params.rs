@@ -436,8 +436,8 @@ pub struct DrumgenParams {
     pub bank: Arc<BankShared>,
 }
 
-/// Editor window size (logical px). 720x440 fits the horizon strip (4 bars
-/// x ~10px cells) plus the full control stack without clipping.
+/// Editor window size (logical px). 720x440 fits the full control stack and
+/// two bars of lanes without clipping.
 pub const EDITOR_WIDTH: u32 = 720;
 pub const EDITOR_HEIGHT: u32 = 440;
 
@@ -587,7 +587,7 @@ use std::sync::OnceLock;
 static USER_SONGS: OnceLock<Vec<(String, String)>> = OnceLock::new();
 
 /// Known section vocabulary — must match SECTION_PREFERENCES keys.
-const SECTIONS: [&str; 11] = [
+pub const SECTIONS: [&str; 11] = [
     "intro", "build", "verse", "chorus", "drive", "blast", "breakdown",
     "atmospheric", "silence", "fill", "outro",
 ];

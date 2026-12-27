@@ -55,10 +55,10 @@ On openSUSE install the `-devel` packages of the same libraries. Without them
 | KEEP: pads 1–16 | The pattern bank. Click an empty pad (the next one shows `+`) and it keeps what is playing: the pad that is playing, or the knobs when no pad is. Click a kept pad to switch to it on the next barline; MIDI notes 36–51 (C1 up in Bitwig's note names) trigger the same pads. Right-click clears. Pads persist with the project; patterns regenerate from their seeds |
 | HUMANIZE / SWING | Velocity variance, timing tendencies, flam, ghost clustering / triplet lean (0.50 = full triplet) |
 | METER | Auto follows the host's time signature live, or force 3/4 · 4/4 · 5/4 · 6/4 · 6/8 · 7/8 |
-| Telegraph + horizon | A countdown line (`CHORUS ▶ BLAST IN 2`) and a strip showing the current bar plus the next three, with a sweeping playhead: so you can keep both hands on the guitar |
+| Timeline | A big countdown line (`CHORUS ▶ BLAST IN 2`), the whole part as one strip of coloured sections with a playhead, and below it the bar that plays now next to the one that comes next: so you can keep both hands on the guitar. A taller block is a louder hit. While stopped, click the strip to look at any bar |
 | SAVE .MID | Writes the pattern to `~/drumgen_output/`: and renders a drum chart too, if you install the hook |
 | SAVE JAM | Stop the transport, then write the pads you just played as one `.mid` on one bar grid, plus a `.txt` cue sheet of its time signatures (Bitwig drops meter changes on import, so you type them into the ruler) |
-| `?` and hover texts | Hover any control to see what it is set to and what a click does (a greyed-out one says why). `?` explains the bank and the pad colours |
+| Hover texts | Hover any control to see what it is set to and what a click does (a greyed-out one says why). Hover a section on the timeline to see which cell plays there |
 | Session log | The plugin writes one line per decision (triggers, switches, regenerations) to `~/drumgen_output/drumgen.log`, including every song or generated form as a ready `songs.txt` line. Attach it to a bug report, or watch it live with `tail -f` |
 
 ### Your own song forms
@@ -183,7 +183,7 @@ python validate_midi.py                  # pipeline sanity across configs (--ful
 python export_cells.py                   # after ANY cell_library.py edit
 python export_cells.py --check           # is plugin/cells/builtin.json current?
 python export_golden.py --check          # is the cross-engine golden vector current?
-cd plugin && cargo test                  # 175 tests
+cd plugin && cargo test                  # 181 tests
 cd plugin && ./build-linux.sh            # build + install
 ```
 

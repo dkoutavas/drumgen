@@ -373,7 +373,7 @@ fn seed_drag(ui: &mut egui::Ui, setter: &ParamSetter, p: &IntParam, acc: &mut f3
 // ── Step-grid pattern preview ──
 
 const GRID_LANES: usize = 6;
-const LANE_LABELS: [&str; GRID_LANES] = ["CRA", "RID", "HAT", "TOM", "SNR", "KCK"];
+const LANE_LABELS: [&str; GRID_LANES] = ["CRASH", "RIDE", "HATS", "TOMS", "SNARE", "KICK"];
 // The widest bar the plugin can be in: 15/4 = 60 sixteenths. That is the cap
 // `songs.txt` enforces (1..=15 beats) and the cap on a normalized host meter,
 // so no reachable bar is clamped. It was 24, which clamped 7/4 (28) and made
@@ -420,9 +420,6 @@ fn grid_cells(pattern: &Pattern, bar: usize) -> ([[u8; MAX_COLS]; GRID_LANES], u
     (grid, ncols)
 }
 
-/// Render the bar-1 step grid with a "what am I hearing" header above it.
-/// Everything shown — style, meter, bars, seed — comes from the SAME pattern
-/// snapshot, so the labels always match the notes (no param-vs-snapshot race).
 /// Reduce the audio thread's published playhead TICK into this pattern
 /// snapshot's bar index. Re-reduction (mod total_ticks) guards the pending-
 /// swap window where the audio thread's pattern length differs from the GUI
@@ -433,6 +430,15 @@ fn ph_bar_of(tick: i64, pattern: &Pattern) -> i64 {
     }
     let t = tick.rem_euclid(pattern.total_ticks.max(1));
     (pattern.bar_starts.partition_point(|&b| b <= t) as i64 - 1).max(0)
+}
+
+/// How far through its bar the playhead is, 0 to 1.
+fn through_bar(tick: i64, pattern: &Pattern) -> f32 {
+    let bar = ph_bar_of(tick, pattern).max(0) as usize;
+    let t = tick.rem_euclid(pattern.total_ticks.max(1));
+    let start = pattern.bar_starts.get(bar).copied().unwrap_or(0);
+    let end = pattern.bar_starts.get(bar + 1).copied().unwrap_or(pattern.total_ticks);
+    ((t - start) as f32 / (end - start).max(1) as f32).clamp(0.0, 1.0)
 }
 
 /// What the drummer does next: (line text, hot). `ph_bar` is the 0-based
@@ -484,7 +490,7 @@ fn telegraph(
 /// The bank's line: a queued slot outranks the section/fill countdown, because
 /// it is the thing the player just asked for. Pure — unit tested.
 fn telegraph_bank(queued: i32) -> Option<(String, bool)> {
-    (queued >= 0).then(|| (format!("▶ SLOT {} NEXT BAR", queued + 1), true))
+    (queued >= 0).then(|| (format!("▶ PAD {} NEXT BAR", queued + 1), true))
 }
 
 /// The 16-slot pattern bank: keep the current sound, trigger it later.
@@ -511,7 +517,7 @@ fn bank_row(
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.label(egui::RichText::new("KEEP").color(DIM)).on_hover_text(tip(
             "click an empty pad to keep what is playing: the pad that is playing, \
-             or the knobs when none is. ? explains the bank",
+             or the knobs when none is. Pads save with the project",
         ));
 
         // One lock per frame for the masks and the pad summaries (GUI
@@ -657,7 +663,7 @@ fn bank_row(
     });
 }
 
-// ── Help: hover texts, pad states, the ? overlay ──
+// ── Help: hover texts and pad states ──
 
 /// Hover text with room between wrapped lines: Press Start 2P has no line
 /// gap, so at 8px two wrapped lines touch.
@@ -706,8 +712,7 @@ fn pad_state(filled: bool, ready: bool, active: bool) -> PadState {
     }
 }
 
-/// A pad's fill. The `?` legend paints with this same function, so the
-/// legend cannot drift from the pads.
+/// A pad's fill.
 fn pad_fill(state: PadState, queued_blink: bool) -> egui::Color32 {
     if queued_blink {
         return ACCENT_B;
@@ -732,7 +737,10 @@ fn pad_hint(n: usize, state: PadState, queued: bool, holds: Option<&str>) -> Str
             "pad {n}: {holds}. Still generating: click now and it plays at the next bar once ready \
              · right-click: clear"
         ),
-        PadState::Ready => format!("pad {n}: {holds}. Click: play from the next bar · right-click: clear"),
+        PadState::Ready => format!(
+            "pad {n}: {holds}. Click, or send MIDI note {}: play from the next bar · right-click: clear",
+            n + 35
+        ),
         PadState::Playing => format!(
             "pad {n} is playing: {holds}. Click another pad to switch at the next bar. \
              Touching a knob or a button above the pads leaves the bank"
@@ -740,274 +748,293 @@ fn pad_hint(n: usize, state: PadState, queued: bool, holds: Option<&str>) -> Str
     }
 }
 
-/// The `?` overlay: the bank's two steps and the pad colours. Toggled from
-/// the header; drawn over the grid, never moving the layout underneath.
-/// ponytail: sized for the default 720x440, where it just fits; a window
-/// dragged smaller clips its last rows. Upgrade: a ScrollArea inside the
-/// frame, if anyone keeps the window small.
-fn help_overlay(ctx: &egui::Context, open: &mut bool, top_left: egui::Pos2, width: f32) {
-    if !*open {
-        return;
-    }
-    egui::Area::new(egui::Id::new("drumgen-help"))
-        .order(egui::Order::Foreground)
-        .fixed_pos(top_left)
-        .show(ctx, |ui| {
-            egui::Frame::new()
-                .fill(BG)
-                .stroke(egui::Stroke::new(2.0f32, ACCENT_B))
-                .inner_margin(egui::Margin::same(10))
-                .show(ui, |ui| {
-                    ui.set_width(width);
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("THE BANK: KEEP, THEN JAM").color(ACCENT_B));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("CLOSE").clicked() {
-                                *open = false;
-                            }
-                        });
-                    });
-                    let row = |ui: &mut egui::Ui, head: &str, body: &str| {
-                        ui.horizontal_top(|ui| {
-                            ui.add_sized(
-                                [72.0, 12.0],
-                                egui::Label::new(egui::RichText::new(head).color(ACCENT_A)),
-                            );
-                            ui.add(egui::Label::new(tip(body).color(TEXT)).wrap());
-                        });
-                    };
-                    row(ui, "1 KEEP", "Dial a sound, then click an empty pad: the pad keeps what \
-                        is playing. Up to 16 sounds. Right-click a pad to clear it.");
-                    row(ui, "2 JAM", "Click a pad, or play MIDI notes 36 to 51 (C1 up) into the \
-                        track: it takes over at the next bar.");
-                    row(ui, "LEAVE", "Touch any knob or button above the pads and the knobs play \
-                        again. Tempo changes keep the bank (pads re-bake).");
-                    row(ui, "SAVED", "Pads save with the project and regenerate from their seeds.");
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.add_sized(
-                            [72.0, 12.0],
-                            egui::Label::new(egui::RichText::new("PADS").color(ACCENT_A)),
-                        );
-                        for (state, blink, name) in [
-                            (PadState::Empty, false, "empty"),
-                            (PadState::Generating, false, "kept, generating"),
-                            (PadState::Ready, false, "ready"),
-                            (PadState::Playing, false, "playing"),
-                            (PadState::Ready, true, "next bar (blinks)"),
-                        ] {
-                            let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 12.0), egui::Sense::hover());
-                            ui.painter().rect_filled(r, egui::CornerRadius::ZERO, pad_fill(state, blink));
-                            if state == PadState::Playing || blink {
-                                ui.painter().rect_stroke(
-                                    r,
-                                    egui::CornerRadius::ZERO,
-                                    egui::Stroke::new(2.0_f32, TEXT),
-                                    egui::StrokeKind::Inside,
-                                );
-                            }
-                            ui.label(egui::RichText::new(name).color(DIM));
-                        }
-                    });
-                });
-        });
+// ── The timeline: what plays now, and what comes next ──
+
+/// One block of the timeline: a section of a song, or one bar of a loop.
+#[derive(Debug, PartialEq)]
+struct Block {
+    /// First bar, 0-based.
+    start: usize,
+    bars: usize,
+    /// The section type; in a loop "fill" for a fill bar and "" for the rest.
+    kind: String,
+    meter: (i32, i32),
+    /// The cell that plays there; "" in a loop. A song form asks for a section
+    /// type, but not every style has a cell of that type, so the cell is the
+    /// honest answer to "what am I hearing".
+    cell: String,
 }
 
-/// Horizon strip: the current bar and the next three, in miniature, with a
-/// moving playhead cursor — what's playing and what's coming, at a glance.
-/// When stopped, the strip starts at `start_bar` and shows no cursor.
-fn horizon_strip(ui: &mut egui::Ui, pattern: &Pattern, start_bar: usize, ph_tick: i64) {
-    let total_bars = pattern.bar_starts.len().saturating_sub(1).max(1);
-    let n = 4.min(total_bars);
-    let cell_h = 6.0;
-    let label_h = 11.0;
-    let gap = 6.0;
-    let avail = ui.available_width();
-    let block_w = ((avail - gap * (n as f32 - 1.0)) / n as f32).floor();
-    let h = label_h + cell_h * GRID_LANES as f32;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(avail, h), egui::Sense::hover());
-    resp.on_hover_text(tip("the bar playing now and the next three, in miniature; the line is the playhead"));
-    let painter = ui.painter_at(rect);
-    let t = if ph_tick >= 0 { ph_tick.rem_euclid(pattern.total_ticks.max(1)) } else { -1 };
+/// Cut a pattern into timeline blocks. Every bar is in exactly one block.
+fn blocks(pattern: &Pattern, fill_every: i32) -> Vec<Block> {
+    let total = pattern.bar_starts.len().saturating_sub(1).max(1);
+    if pattern.sections.is_empty() {
+        return (0..total)
+            .map(|bar| {
+                let fill = fill_every > 0 && (bar as i32 + 1) % fill_every == 0;
+                Block {
+                    start: bar,
+                    bars: 1,
+                    kind: if fill { "fill" } else { "" }.to_string(),
+                    meter: meter_at(pattern, bar),
+                    cell: String::new(),
+                }
+            })
+            .collect();
+    }
+    let mut start = 0;
+    pattern
+        .sections
+        .iter()
+        .map(|(kind, bars, cell)| {
+            let block = Block {
+                start,
+                bars: *bars as usize,
+                kind: kind.clone(),
+                meter: meter_at(pattern, start),
+                cell: cell.clone(),
+            };
+            start += block.bars;
+            block
+        })
+        .collect()
+}
 
-    for i in 0..n {
-        let bar = (start_bar + i) % total_bars; // bounded — never >= total_bars
-        let (grid, ncols) = grid_cells(pattern, bar);
-        let x0 = rect.left() + i as f32 * (block_w + gap);
-        // Bar number label; the playhead bar gets the accent.
-        let is_now = t >= 0
-            && pattern.bar_starts[bar] <= t
-            && t < pattern.bar_starts[bar + 1];
-        painter.text(
-            egui::pos2(x0, rect.top()),
-            egui::Align2::LEFT_TOP,
-            format!("{}", bar + 1),
-            egui::FontId::proportional(8.0),
-            if is_now { ACCENT_A } else { DIM },
+/// The time signature of a bar (0-based): a song changes meter on the way.
+fn meter_at(pattern: &Pattern, bar: usize) -> (i32, i32) {
+    let number = bar as i32 + 1;
+    pattern
+        .time_signatures
+        .iter()
+        .find(|ts| ts.bar_start <= number && number <= ts.bar_end)
+        .or(pattern.time_signatures.first())
+        .map_or((4, 4), |ts| (ts.numerator, ts.denominator))
+}
+
+/// Fill and text colour of a block, from the same 16-colour palette.
+fn block_colours(kind: &str) -> (egui::Color32, egui::Color32) {
+    let rgb = egui::Color32::from_rgb;
+    match kind {
+        "intro" | "outro" => (rgb(0x56, 0x6C, 0x86), TEXT),
+        "atmospheric" => (rgb(0x3B, 0x5D, 0xC9), TEXT),
+        "build" => (rgb(0x25, 0x71, 0x79), TEXT),
+        "verse" => (rgb(0x38, 0xB7, 0x64), BG),
+        "drive" => (rgb(0xEF, 0x7D, 0x57), BG),
+        "chorus" => (rgb(0x73, 0xEF, 0xF7), BG),
+        "blast" => (rgb(0xB1, 0x3E, 0x53), TEXT),
+        "breakdown" => (rgb(0x5D, 0x27, 0x5D), TEXT),
+        "fill" => (TEXT, BG),
+        "silence" => (BG, DIM),
+        _ => (PANEL, TEXT),
+    }
+}
+
+/// The big line above the timeline: what the drummer does next, readable
+/// mid-riff, and the bar number. It is always there, so nothing below moves.
+fn now_line(ui: &mut egui::Ui, next: Option<(String, bool)>, playing: bool, bar: usize, total: usize) {
+    ui.horizontal(|ui| {
+        let (line, colour) = match next {
+            Some((line, hot)) => (line, if hot { ACCENT_A } else { ACCENT_B }),
+            None if playing => (String::new(), DIM),
+            None => ("PRESS PLAY IN YOUR DAW".to_string(), DIM),
+        };
+        ui.label(egui::RichText::new(line).heading().color(colour));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(egui::RichText::new(format!("BAR {} OF {total}", bar + 1)).color(DIM));
+        });
+    });
+}
+
+/// The whole part as one strip: sections in colour, or the bars of a loop.
+/// `playhead` is a position in bars (2.5 = the middle of bar 3). While stopped,
+/// a click or a drag picks the bar that the lanes below show.
+fn timeline(
+    ui: &mut egui::Ui,
+    pattern: &Pattern,
+    blocks: &[Block],
+    view_bar: &mut usize,
+    playhead: Option<f32>,
+) {
+    let total = pattern.bar_starts.len().saturating_sub(1).max(1);
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag());
+    let x_of = |bar: f32| (rect.left() + bar / total as f32 * rect.width()).round();
+    let bar_at = |x: f32| {
+        let bar = (x - rect.left()) / rect.width() * total as f32;
+        (bar.max(0.0) as usize).min(total - 1)
+    };
+    let painter = ui.painter_at(rect);
+    for block in blocks {
+        let (fill, text) = block_colours(&block.kind);
+        let area = egui::Rect::from_min_max(
+            egui::pos2(x_of(block.start as f32), rect.top()),
+            egui::pos2(x_of((block.start + block.bars) as f32) - 1.0, rect.bottom()),
         );
-        let cw = (block_w / ncols as f32).floor().max(2.0);
-        let gy = rect.top() + label_h;
-        for lane in 0..GRID_LANES {
-            for col in 0..ncols {
-                let v = grid[lane][col];
-                let color = if v >= 96 {
-                    ACCENT_A
-                } else if v >= 1 {
-                    GRID_MID
-                } else {
-                    PANEL
-                };
-                painter.rect_filled(
-                    egui::Rect::from_min_size(
-                        egui::pos2(x0 + col as f32 * cw, gy + lane as f32 * cell_h),
-                        egui::vec2(cw - 1.0, cell_h - 1.0),
-                    ),
-                    0.0,
-                    color,
-                );
-            }
+        painter.rect_filled(area, 0.0, fill);
+        if block.kind == "silence" {
+            painter.rect_stroke(area, 0.0, egui::Stroke::new(1.0f32, PANEL), egui::StrokeKind::Inside);
         }
-        // Playhead cursor: a 2px butter line sweeping through the NOW bar.
-        if is_now {
-            let (bs, be) = (pattern.bar_starts[bar], pattern.bar_starts[bar + 1]);
-            let frac = (t - bs) as f32 / (be - bs).max(1) as f32;
-            let x = x0 + frac * cw * ncols as f32;
-            painter.line_segment(
-                [egui::pos2(x, gy), egui::pos2(x, gy + cell_h * GRID_LANES as f32)],
-                egui::Stroke::new(2.0f32, ACCENT_B),
+        if (block.start..block.start + block.bars).contains(view_bar) {
+            painter.rect_stroke(area, 0.0, egui::Stroke::new(2.0f32, TEXT), egui::StrokeKind::Inside);
+        }
+        // The longest label that fits; a narrow block has its colour and hover.
+        let (n, d) = block.meter;
+        let name = if block.kind.is_empty() {
+            format!("{}", block.start + 1)
+        } else {
+            block.kind.to_uppercase()
+        };
+        let turns = block.meter != meter_at(pattern, 0);
+        let labels = [if turns { format!("{name} {n}/{d}") } else { name.clone() }, name];
+        // Press Start 2P at 8px is 8px per character.
+        if let Some(label) = labels.iter().find(|l| l.len() as f32 * 8.0 + 4.0 <= area.width()) {
+            painter.text(
+                area.center(),
+                egui::Align2::CENTER_CENTER,
+                label,
+                egui::FontId::proportional(8.0),
+                text,
             );
         }
     }
+    if let Some(at) = playhead {
+        let x = x_of(at);
+        painter.rect_filled(
+            egui::Rect::from_min_max(egui::pos2(x - 2.0, rect.top()), egui::pos2(x + 2.0, rect.bottom())),
+            0.0,
+            BG,
+        );
+        painter.rect_filled(
+            egui::Rect::from_min_max(egui::pos2(x - 1.0, rect.top()), egui::pos2(x + 1.0, rect.bottom())),
+            0.0,
+            ACCENT_B,
+        );
+    }
+
+    if playhead.is_none() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            *view_bar = bar_at(pos.x);
+        }
+    }
+    if let Some(pos) = resp.hover_pos() {
+        let bar = bar_at(pos.x);
+        if let Some(block) = blocks.iter().find(|b| (b.start..b.start + b.bars).contains(&bar)) {
+            resp.on_hover_text(tip(block_hint(block, playhead.is_some())));
+        }
+    }
 }
 
-fn step_grid(ui: &mut egui::Ui, pattern: &Pattern, view_bar: &mut usize, ph_bar: i64, follow: &mut u8) {
-    let total_bars = pattern.bar_starts.len().saturating_sub(1).max(1);
-    // Clamp against the current pattern (BARS may have shrunk since last frame).
-    if *view_bar >= total_bars {
-        *view_bar = 0;
-    }
-    // Follow the playhead while the transport runs: NOW shows the sounding
-    // bar, NEXT (jam default) shows the bar the drummer plays next, wrapped.
-    let playing = ph_bar >= 0;
-    if playing && *follow > 0 {
-        let offset = if *follow == 2 { 1 } else { 0 };
-        *view_bar = (ph_bar as usize + offset) % total_bars;
-    }
-    let (grid, ncols) = grid_cells(pattern, *view_bar);
-    // Meter of the VIEWED bar — song sections change meter mid-pattern.
-    let bar_number = (*view_bar + 1) as i32;
-    let (num, den) = pattern
-        .time_signatures
-        .iter()
-        .find(|ts| ts.bar_start <= bar_number && bar_number <= ts.bar_end)
-        .or(pattern.time_signatures.first())
-        .map(|ts| (ts.numerator, ts.denominator))
-        .unwrap_or((4, 4));
-    // The viewed bar's section (song mode only; empty in loop mode) AND the
-    // cell actually playing there. The two are not the same thing: the section
-    // type is what the song form ASKED for, and 22 of the style pools have no
-    // blast cell at all — labelling an unwound bar "BLAST" because Labyrinth
-    // said so is the header lying about its own output.
-    let section = {
-        let mut cum = 0;
-        pattern
-            .sections
-            .iter()
-            .find(|(_, bars, _)| {
-                cum += bars;
-                bar_number <= cum
-            })
-            .map(|(name, _, cell)| (name.to_uppercase(), cell.clone()))
+/// Hover text of a timeline block. Pure, so tests read it without a window.
+fn block_hint(block: &Block, playing: bool) -> String {
+    let what = if block.kind.is_empty() { "groove" } else { &block.kind };
+    let bars = if block.bars == 1 {
+        format!("bar {}", block.start + 1)
+    } else {
+        format!("bars {} to {}", block.start + 1, block.start + block.bars)
     };
+    let (n, d) = block.meter;
+    let cell = if block.cell.is_empty() { String::new() } else { format!(" · plays {}", block.cell) };
+    let click = if playing { "" } else { ". Click: see this bar below" };
+    format!("{what} · {bars} · {n}/{d}{cell}{click}")
+}
 
-    // Header states the *generated truth*: style + the VIEWED bar's meter and
-    // section. BAR n/N is a pager — click to see the next bar.
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(format!("{} {}/{}", pattern.style_name.to_uppercase(), num, den))
-                .color(ACCENT_B),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let label = match (playing, *follow) {
-                (true, 1) => format!("NOW {}/{}", *view_bar + 1, total_bars),
-                (true, 2) => format!("NEXT {}/{}", *view_bar + 1, total_bars),
-                _ => format!("BAR {}/{}", *view_bar + 1, total_bars),
-            };
-            let pager = ui.button(label).on_hover_text(tip(if playing {
-                "click: cycle BAR/NOW/NEXT follow"
-            } else {
-                "click: view next bar"
-            }));
-            if pager.clicked() {
-                if playing {
-                    *follow = (*follow + 1) % 3;
-                } else {
-                    *view_bar = (*view_bar + 1) % total_bars;
-                }
-            }
-            if let Some((sec, cell)) = section {
-                // Name the CELL — that is what you are hearing. The section type
-                // rides along in the telegraph, which is form navigation.
-                if cell.is_empty() {
-                    ui.label(egui::RichText::new(sec).color(DIM));
-                } else {
-                    ui.label(egui::RichText::new(&cell).color(DIM)).on_hover_text(tip(
-                        format!("{} section, playing cell '{}'", sec, cell),
-                    ));
-                }
-            }
-        });
-    });
-
-    // Beat-pulse columns: one beat = 4 sixteenths in /4 meters, 2 in /8.
-    let pulse = if den == 8 { 2 } else { 4 };
-    let gutter = 30.0;
-    let avail = ui.available_width();
-    // Grow into whatever the user dragged: the detail grid absorbs all
-    // remaining height (minus the panel's bottom margin) and widens up to a
-    // chunky cap. At the default 720x440 this lands near the old 13px rows.
-    let cell_w = ((avail - gutter) / ncols as f32).floor().clamp(6.0, 44.0);
-    let remaining = (ui.available_height() - 10.0).max(0.0);
-    let cell_h = (remaining / GRID_LANES as f32).floor().clamp(13.0, 44.0);
-    let w = gutter + cell_w * ncols as f32;
-    let h = cell_h * GRID_LANES as f32;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
-    resp.on_hover_text(tip(format!(
-        "bar {} in detail: one column per sixteenth, brighter is louder. The button above pages \
-         bars, or follows the playhead while playing",
-        *view_bar + 1
-    )));
+/// Two bars in detail: `bar`, and the one after it in a darker shade. One
+/// column per sixteenth; the taller the hit, the louder. `playhead` is how far
+/// through `bar` the transport is, 0 to 1.
+fn lanes(ui: &mut egui::Ui, pattern: &Pattern, blocks: &[Block], bar: usize, playhead: Option<f32>) {
+    let total = pattern.bar_starts.len().saturating_sub(1).max(1);
+    let gutter = 48.0;
+    let gap = 16.0;
+    let caption = 14.0;
+    // The lanes take all the room that is left, in both directions.
+    let size = ui.available_size();
+    let lane_h = ((size.y - caption) / GRID_LANES as f32).floor().max(13.0);
+    let bar_w = ((size.x - gutter - gap) / 2.0).floor();
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(size.x, caption + lane_h * GRID_LANES as f32),
+        egui::Sense::hover(),
+    );
+    // The hint sits on the labels only: over the hits it would cover the
+    // timeline each time the cursor rests here.
+    let labels = egui::Rect::from_min_size(rect.min, egui::vec2(gutter, rect.height()));
+    ui.interact(labels, ui.id().with("lane-labels"), egui::Sense::hover()).on_hover_text(tip(
+        "this bar, and the next one in a darker shade. One column is a sixteenth note. \
+         The taller the block, the louder the hit",
+    ));
     let painter = ui.painter_at(rect);
-    for lane in 0..GRID_LANES {
-        let y = rect.top() + lane as f32 * cell_h;
+    let top = rect.top() + caption;
+    for (lane, label) in LANE_LABELS.iter().enumerate() {
         painter.text(
-            egui::pos2(rect.left(), y + cell_h * 0.5),
+            egui::pos2(rect.left(), top + (lane as f32 + 0.5) * lane_h),
             egui::Align2::LEFT_CENTER,
-            LANE_LABELS[lane],
+            label,
             egui::FontId::proportional(8.0),
             DIM,
         );
-        for col in 0..ncols {
-            let x = rect.left() + gutter + col as f32 * cell_w;
-            let cell = egui::Rect::from_min_size(
-                egui::pos2(x + 1.0, y + 1.0),
-                egui::vec2(cell_w - 2.0, cell_h - 2.0),
-            );
-            let v = grid[lane][col];
-            let color = if v >= 96 {
-                ACCENT_A
-            } else if v >= 56 {
-                GRID_MID
-            } else if v >= 1 {
-                GRID_FAINT
-            } else if col % pulse == 0 {
-                // Empty beat column — mark it so the pulse is readable.
-                PANEL
-            } else {
-                BG
-            };
-            painter.rect_filled(cell, 0.0, color);
+    }
+    for i in 0..2 {
+        let shown = (bar + i) % total;
+        let (grid, ncols) = grid_cells(pattern, shown);
+        let (n, d) = meter_at(pattern, shown);
+        let left = rect.left() + gutter + i as f32 * (bar_w + gap);
+        let half = ui.painter_at(egui::Rect::from_min_size(
+            egui::pos2(left, rect.top()),
+            egui::vec2(bar_w, rect.height()),
+        ));
+        let cell = blocks
+            .iter()
+            .find(|b| (b.start..b.start + b.bars).contains(&shown))
+            .map_or("", |b| b.cell.as_str());
+        let cell = if cell.is_empty() { String::new() } else { format!(" · {cell}") };
+        let which = if i == 0 { "BAR" } else { "NEXT" };
+        half.text(
+            egui::pos2(left, rect.top()),
+            egui::Align2::LEFT_TOP,
+            format!("{which} {} · {n}/{d}{cell}", shown + 1),
+            egui::FontId::proportional(8.0),
+            if i == 0 { TEXT } else { DIM },
+        );
+        // One beat = 4 sixteenths in /4 meters, 2 in /8.
+        let pulse = if d == 8 { 2 } else { 4 };
+        let col_w = (bar_w / ncols as f32).floor().max(2.0);
+        for (lane, hits) in grid.iter().enumerate() {
+            for (col, &velocity) in hits.iter().enumerate().take(ncols) {
+                let slot = egui::Rect::from_min_size(
+                    egui::pos2(left + col as f32 * col_w, top + lane as f32 * lane_h),
+                    egui::vec2(col_w - 1.0, lane_h - 2.0),
+                );
+                if col % pulse == 0 {
+                    half.rect_filled(slot, 0.0, PANEL);
+                }
+                let share = loudness(velocity);
+                if share > 0.0 {
+                    let h = (slot.height() * share).round();
+                    let hit = egui::Rect::from_min_size(
+                        egui::pos2(slot.left(), (slot.center().y - h / 2.0).round()),
+                        egui::vec2(slot.width(), h),
+                    );
+                    half.rect_filled(hit, 0.0, if i == 0 { ACCENT_A } else { GRID_MID });
+                }
+            }
         }
+        if let (0, Some(at)) = (i, playhead) {
+            let x = (left + at * col_w * ncols as f32).round();
+            half.rect_filled(
+                egui::Rect::from_min_max(egui::pos2(x - 1.0, top), egui::pos2(x + 1.0, rect.bottom())),
+                0.0,
+                ACCENT_B,
+            );
+        }
+    }
+}
+
+/// Share of the lane height that a hit fills: ghost, normal, accent.
+fn loudness(velocity: u8) -> f32 {
+    match velocity {
+        0 => 0.0,
+        1..=55 => 0.3,
+        56..=95 => 0.65,
+        _ => 1.0,
     }
 }
 
@@ -1044,7 +1071,7 @@ mod tests {
     }
 
     /// Each pad state has its own colour, the queued blink is distinct from
-    /// all of them, and the ? legend draws through the same function.
+    /// all of them.
     #[test]
     fn every_pad_state_reads_differently() {
         let states = [PadState::Empty, PadState::Generating, PadState::Ready, PadState::Playing];
@@ -1115,7 +1142,7 @@ mod tests {
         // Queued: 1-based pad number, always hot.
         assert_eq!(
             telegraph_bank(6),
-            Some(("▶ SLOT 7 NEXT BAR".to_string(), true))
+            Some(("▶ PAD 7 NEXT BAR".to_string(), true))
         );
         // It must win over a live section countdown — the pad press is the
         // thing the player just did, and the swap is what happens next.
@@ -1123,7 +1150,7 @@ mod tests {
         let section_line = telegraph(&sections, 4, 1, 0);
         assert!(section_line.is_some(), "the section line exists to be beaten");
         let shown = telegraph_bank(0).or(section_line);
-        assert_eq!(shown.unwrap().0, "▶ SLOT 1 NEXT BAR");
+        assert_eq!(shown.unwrap().0, "▶ PAD 1 NEXT BAR");
     }
 
     fn test_pattern(events: Vec<MidiEvent>) -> Pattern {
@@ -1331,6 +1358,147 @@ mod tests {
         });
     }
 
+    /// Every bar of a pattern is in exactly one timeline block, in order.
+    #[test]
+    fn timeline_blocks_cover_every_bar_once() {
+        let mut song = test_pattern(vec![on(0, 36, 100)]);
+        song.bar_starts = (0..=6).map(|b| b * 4 * PPQ).collect();
+        song.time_signatures = vec![
+            TimeSigEntry { bar_start: 1, bar_end: 2, numerator: 4, denominator: 4 },
+            TimeSigEntry { bar_start: 3, bar_end: 6, numerator: 7, denominator: 8 },
+        ];
+        song.sections = vec![
+            ("intro".into(), 2, "a".into()),
+            ("verse".into(), 3, "b".into()),
+            ("fill".into(), 1, "c".into()),
+        ];
+        let in_song = blocks(&song, 4);
+        song.sections.clear();
+        let in_loop = blocks(&song, 4);
+        for (blocks, count) in [(&in_song, 3), (&in_loop, 6)] {
+            assert_eq!(blocks.len(), count);
+            let mut next = 0;
+            for b in blocks {
+                assert_eq!(b.start, next, "{blocks:?}");
+                next += b.bars;
+            }
+            assert_eq!(next, 6);
+        }
+        assert_eq!((in_song[0].meter, in_song[1].meter), ((4, 4), (7, 8)));
+        assert_eq!(block_hint(&in_song[1], true), "verse · bars 3 to 5 · 7/8 · plays b");
+        // In a loop, every 4th bar is the fill, as the telegraph counts it.
+        let fills: Vec<_> = in_loop.iter().map(|b| b.kind == "fill").collect();
+        assert_eq!(fills, [false, false, false, true, false, false]);
+        assert!(blocks(&song, 0).iter().all(|b| b.kind.is_empty()));
+    }
+
+    /// Labels on the timeline must be readable: WCAG AA, 4.5 to 1.
+    #[test]
+    fn every_section_label_has_enough_contrast() {
+        let light = |c: egui::Color32| {
+            let part = |v: u8| {
+                let v = v as f32 / 255.0;
+                if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * part(c.r()) + 0.7152 * part(c.g()) + 0.0722 * part(c.b())
+        };
+        for kind in params::SECTIONS.iter().chain([&""]) {
+            let (fill, text) = block_colours(kind);
+            let (a, b) = (light(fill), light(text));
+            let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+            assert!(ratio >= 4.5, "{kind:?} has {ratio:.2} to 1");
+            // A section without its own colour would look like a loop bar.
+            assert!(kind.is_empty() || fill != PANEL, "{kind} has no colour");
+        }
+    }
+
+    /// Loudness is height: the three levels must differ clearly.
+    #[test]
+    fn a_louder_hit_is_a_taller_block() {
+        let levels = [0u8, 40, 80, 120].map(loudness);
+        assert!(levels.windows(2).all(|l| l[1] - l[0] >= 0.25), "{levels:?}");
+    }
+
+    /// The line above the timeline is there in every state, at one height, so
+    /// the timeline and the lanes never jump. It used to come and go.
+    #[test]
+    fn the_now_line_keeps_its_height() {
+        let states = [
+            (None, false),
+            (None, true),
+            (Some(("▶ PAD 16 NEXT BAR".to_string(), true)), true),
+            (Some(("ATMOSPHERIC ▶ BREAKDOWN IN 12".to_string(), false)), true),
+        ];
+        let sizes: Vec<egui::Vec2> = states
+            .into_iter()
+            .map(|(line, playing)| {
+                let ctx = egui::Context::default();
+                let mut size = egui::Vec2::ZERO;
+                for _ in 0..2 {
+                    let _ = ctx.run(default_window(Vec::new()), |ctx| {
+                        install_theme(ctx);
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            let row = ui.scope(|ui| now_line(ui, line.clone(), playing, 119, 120));
+                            size = row.response.rect.size();
+                        });
+                    });
+                }
+                size
+            })
+            .collect();
+        assert!(sizes.windows(2).all(|s| s[0].y == s[1].y), "{sizes:?}");
+        assert!(sizes.iter().all(|s| s.x <= params::EDITOR_WIDTH as f32 - 2.0 * MARGIN), "{sizes:?}");
+    }
+
+    /// Input for a frame of the default window.
+    fn default_window(events: Vec<egui::Event>) -> egui::RawInput {
+        let size = egui::vec2(params::EDITOR_WIDTH as f32, params::EDITOR_HEIGHT as f32);
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        }
+    }
+
+    /// Stopped, a click on the timeline picks the bar to look at. Playing, the
+    /// transport decides, and a click does nothing.
+    #[test]
+    fn a_click_on_the_timeline_picks_a_bar_only_while_stopped() {
+        let mut pat = test_pattern(vec![on(0, 36, 100)]);
+        pat.bar_starts = (0..=8).map(|b| b * 4 * PPQ).collect();
+        pat.total_ticks = 8 * 4 * PPQ;
+        for (playhead, want) in [(None, 5), (Some(0.5), 0)] {
+            let ctx = egui::Context::default();
+            let mut view_bar = 0;
+            // 8 bars across 704px from x = 8: bar 6 (index 5) starts at 448.
+            let at = egui::pos2(470.0, 20.0);
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            for events in [vec![], vec![egui::Event::PointerMoved(at)], vec![button(true)], vec![button(false)]] {
+                let _ = ctx.run(default_window(events), |ctx| {
+                    install_theme(ctx);
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        timeline(ui, &pat, &blocks(&pat, 4), &mut view_bar, playhead);
+                    });
+                });
+            }
+            assert_eq!(view_bar, want, "playhead {playhead:?}");
+        }
+    }
+
+    #[test]
+    fn the_playhead_moves_through_its_bar() {
+        let pat = test_pattern(vec![on(0, 36, 100)]); // 2 bars of 4/4
+        assert_eq!(through_bar(0, &pat), 0.0);
+        assert_eq!(through_bar(2 * PPQ, &pat), 0.5);
+        assert_eq!(through_bar(4 * PPQ, &pat), 0.0, "a new bar starts at its left edge");
+        assert_eq!(through_bar(8 * PPQ + PPQ, &pat), 0.25, "and the next pass wraps");
+    }
+
     /// A host that takes every write and does nothing, for drawing a row that
     /// needs a ParamSetter.
     struct NoHost;
@@ -1413,22 +1581,12 @@ struct UiState {
     save_msg: String,
     /// Sub-pixel remainder for the SEED drag widget.
     seed_acc: f32,
-    /// Which bar the step grid shows (0-based; clamped to the pattern).
+    /// The bar that the lanes show while stopped (0-based). While playing, they
+    /// follow the playhead.
     view_bar: usize,
-    /// Grid follow mode while the transport runs: 0 = MANUAL (pager), 1 = NOW
-    /// (playhead bar), 2 = NEXT (upcoming bar — the jam default).
-    follow: u8,
     /// The song that SONG goes back to after a visit to LOOP. Not persisted:
     /// the params hold what is playing.
     last_song: Option<Part>,
-    /// The `?` overlay is open. Not persisted: help is a moment, not a mode.
-    help_open: bool,
-}
-
-impl UiState {
-    fn new() -> Self {
-        Self { follow: 2, ..Self::default() }
-    }
 }
 
 pub fn create(
@@ -1440,7 +1598,7 @@ pub fn create(
     let egui_state = params.editor_state.clone();
     create_egui_editor(
         egui_state,
-        UiState::new(),
+        UiState::default(),
         |ctx, _| install_theme(ctx),
         move |ctx, setter, ui_state| {
             let pattern = pattern_view.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -1466,18 +1624,9 @@ pub fn create(
                     let loop_bars = pattern.bar_starts.len().saturating_sub(1).max(1);
                     let bank_active = params.bank.active.load(Ordering::Relaxed);
 
-                    // Header: logo, help, style picker.
+                    // Header: logo, save result, style picker.
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("DRUMGEN").heading().color(ACCENT_A));
-                        let help = ui
-                            .add(egui::Button::new(
-                                egui::RichText::new("?").color(if ui_state.help_open { BG } else { TEXT }),
-                            )
-                            .fill(if ui_state.help_open { ACCENT_B } else { PANEL }))
-                            .on_hover_text(tip("how the bank works, and what the pad colours mean"));
-                        if help.clicked() {
-                            ui_state.help_open = !ui_state.help_open;
-                        }
                         // The save result lives up here because a file name needs
                         // the room; the hover shows a long one in full.
                         if !ui_state.save_msg.is_empty() {
@@ -1616,46 +1765,31 @@ pub fn create(
                     let blink_on = (ui.input(|i| i.time) * 4.0) as i64 % 2 == 0;
                     bank_row(ui, &params, blink_on, &mut ui_state.save_msg);
 
-                    // The ? overlay sits under the pads, so the pads it
-                    // explains stay in view while it is open.
-                    let help_at = ui.cursor().min;
-                    let help_w = (ui.available_width() - 24.0).max(200.0);
-                    help_overlay(ui.ctx(), &mut ui_state.help_open, help_at, help_w);
-
-                    ui.add_space(4.0);
-
-                    // Telegraph: what the drummer does next, readable mid-riff.
+                    // What plays now and what comes next. A playing pad has its
+                    // own fills, not the FILL knob's.
+                    let total_bars = loop_bars;
                     let ph_bar = ph_bar_of(ph_tick, &pattern);
-                    let total_bars = pattern.bar_starts.len().saturating_sub(1).max(1);
-                    let queued = params.bank.queued.load(Ordering::Relaxed);
-                    if let Some((line, hot)) = telegraph_bank(queued).or_else(|| telegraph(
-                        &pattern.sections,
-                        total_bars,
-                        ph_bar,
-                        params::fill_of(params.fill.value()),
-                    )) {
-                        ui.label(
-                            egui::RichText::new(line)
-                                .color(if hot { ACCENT_A } else { ACCENT_B }),
-                        )
-                        .on_hover_text(tip(
-                            "what comes next, readable mid-riff: the section countdown in a song \
-                             or form, the next fill in a loop, a pad waiting for the bar",
-                        ));
+                    let fill = usize::try_from(bank_active)
+                        .ok()
+                        .and_then(|i| params.bank.lock().slot(i).map(|s| s.fill))
+                        .unwrap_or(params.fill.value());
+                    let fill_every = params::fill_of(fill);
+                    let blocks = blocks(&pattern, fill_every);
+                    let through = (ph_bar >= 0).then(|| through_bar(ph_tick, &pattern));
+                    if ph_bar >= 0 {
+                        ui_state.view_bar = ph_bar as usize;
                     }
+                    // The pattern can be shorter than the one before it.
+                    ui_state.view_bar = ui_state.view_bar.min(total_bars - 1);
 
-                    // Horizon: now + the next three bars, cursor sweeping.
-                    let horizon_start = if ph_bar >= 0 {
-                        ph_bar as usize % total_bars
-                    } else {
-                        ui_state.view_bar.min(total_bars - 1)
-                    };
-                    horizon_strip(ui, &pattern, horizon_start, ph_tick);
+                    let queued = params.bank.queued.load(Ordering::Relaxed);
+                    let next = telegraph_bank(queued)
+                        .or_else(|| telegraph(&pattern.sections, total_bars, ph_bar, fill_every));
                     ui.add_space(4.0);
-
-                    // Step grid: follows the playhead while playing (NOW/NEXT),
-                    // manual pager when stopped.
-                    step_grid(ui, &pattern, &mut ui_state.view_bar, ph_bar, &mut ui_state.follow);
+                    now_line(ui, next, ph_bar >= 0, ui_state.view_bar, total_bars);
+                    let playhead = through.map(|t| ph_bar as f32 + t);
+                    timeline(ui, &pattern, &blocks, &mut ui_state.view_bar, playhead);
+                    lanes(ui, &pattern, &blocks, ui_state.view_bar, through);
                 });
         },
     )

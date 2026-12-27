@@ -113,7 +113,8 @@ pins the port.
   overrides SONG. A separate param, rather than new SONG entries, because the
   SONG param is still an index: inserting entries would re-map saved projects.
   New params are appended, so saved projects keep their state.
-- **Telegraph and horizon:** unchanged; they already read `Pattern.sections`.
+- **Telegraph and horizon** (one timeline since 2026-12-27): they read
+  `Pattern.sections`.
   The status line names the form, e.g. `ARC 42`.
 - **Bank:** a pad stores the form as its own fields: `form_name` (the shape
   KEY), `form_seed`, and the index `form` (re-resolved from the key on

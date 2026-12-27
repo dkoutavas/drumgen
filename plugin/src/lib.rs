@@ -216,8 +216,8 @@ struct Drumgen {
     /// GUI-readable snapshot of the newest pattern. The audio thread publishes
     /// with try_lock (never blocks); the editor locks briefly once per frame.
     pattern_view: Arc<Mutex<Arc<Pattern>>>,
-    /// Playhead position in pattern-relative TICKS for the GUI telegraph and
-    /// horizon cursor; -1 = not playing. One relaxed store per buffer — the
+    /// Playhead position in pattern-relative TICKS for the GUI countdown and
+    /// timeline; -1 = not playing. One relaxed store per buffer — the
     /// audio thread's only extra work. The GUI derives the bar itself (and
     /// re-reduces mod its own snapshot's length, guarding the swap window).
     playhead_tick: Arc<AtomicI64>,
