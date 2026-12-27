@@ -371,14 +371,13 @@ with the scripts in §6):
 - Generated songs in Bitwig: ▶ past the hand-written ones, a pad that stores a form surviving a project reload, a host meter
   flip under Auto re-baking a form pad, and the `SONG` line in the log.
 - The four intro/outro sketch cells (`scripts/audition_cells.py`): keep,
-  rework or drop? Songs of 16 styles open and end on them since 2026-12-27, so
+  rework or drop? Songs of 15 styles open and end on them since 2026-12-27, so
   normal use answers it. To drop one, change its line in `SECTION_LOANS`.
 - `lord_snow_slow_six_4_4` (2026-12-27): the quiet stretch of Shrine Of Azura
   (*Riften*), measured from the stems (one snare every six ride strokes, the
-  kick halfway) and then written by hand. No pool and no loan has it, so
-  nothing plays it. If it is good, it takes over the intro, outro and
-  atmospheric loans of `lord_snow`. It is weak in 3/4 and 6/8, where the
-  meter adapter cuts beat 4.
+  kick halfway) and then written by hand. Songs of `lord_snow` open, rest and
+  end on it, in place of `feedback_wash_outro_4_4`. Not heard yet. It is weak
+  in 3/4 and 6/8, where the meter adapter cuts beat 4.
 - The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
   (`fugazi_arc42_…`); check the hook and the score still run.
@@ -481,7 +480,7 @@ exported once, so 270 pairs). Weighted by what the 9 shipped song forms demand:
 The intro/outro gaps are four families: DC/post-hardcore (posthardcore,
 fugazi, q_and_not_u, drive_like_jehu, atdi), post-punk (post_punk,
 preoccupations, shame, wipers), raein and faraquet, and blast/dbeat/liturgy
-(+ lord_snow for outro). One sketch per family was authored 2026-10-12
+(+ lord_snow for outro, which has its own cell since 2026-12-27). One sketch per family was authored 2026-10-12
 (`dc_pulse_intro_4_4`, `motorik_pulse_intro_4_4`, `euro_bell_intro_4_4`,
 `feedback_wash_outro_4_4`). They are in NO pool, because joining one re-maps
 which cell each seed picks in loop mode. Since 2026-12-27 songs borrow them,

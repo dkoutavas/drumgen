@@ -3909,7 +3909,7 @@ CELLS = {cell["name"]: cell for cell in [
     _motorik_pulse_intro_4_4(),
     _euro_bell_intro_4_4(),
     _feedback_wash_outro_4_4(),
-    # From Riften (2026-12-27), in no pool and no loan until liked
+    # From Riften (2026-12-27), in no pool: Lord Snow songs borrow it
     _lord_snow_slow_six_4_4(),
 ]}
 
@@ -4130,7 +4130,7 @@ SECTION_LOANS = {
     # deafheaven_build_to_blast ends in a real blast; d-beat bands do not.
     "dbeat": {**_EXTREME_LOANS, "build": "daitro_quiet_build"},
     # Its loudest cell has one kick per quarter note, which is no blast.
-    "lord_snow": _quiet_loans("feedback_wash_outro_4_4", blast="emoviolence_blast_crash"),
+    "lord_snow": _quiet_loans("lord_snow_slow_six_4_4", blast="emoviolence_blast_crash"),
     # Its only 7/8 cell is a quiet one, and a 7/8 blast played that.
     "black_metal": {"blast": "liturgy_burst_beat"},
     # The same in reverse: its odd-meter cells are neither quiet nor a blast.

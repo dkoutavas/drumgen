@@ -39,7 +39,7 @@ CANDIDATES = [
      150, "4:intro 8:verse 8:chorus 4:outro",
      "Euro screamo intro: ride-bell pings over a feathered kick, a quiet snare "
      "statement, a ghost-run answer on even bars."),
-    ("feedback_wash_outro_4_4", ["blast", "dbeat", "liturgy", "lord_snow"],
+    ("feedback_wash_outro_4_4", ["blast", "dbeat", "liturgy"],
      170, "4:intro 8:blast 4:outro",
      "Heavy outro (and intro): a crash on every downbeat left to ring, half-time "
      "kick and snare, a floor-tom swell on every 4th bar."),
@@ -64,7 +64,7 @@ def main():
     sheet = ["# Intro/outro sketches: audition sheet\n",
              "None of them is in a style pool: adding one also re-maps which cell each "
              "seed picks in the plugin's loop mode for that style. Songs "
-             "already borrow the first four (SECTION_LOANS). General MIDI sounds.\n"]
+             "already borrow them (SECTION_LOANS). General MIDI sounds.\n"]
     for name, styles, tempo, form, what in CANDIDATES:
         d = os.path.join(args.out, name)
         os.makedirs(d, exist_ok=True)

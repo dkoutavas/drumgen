@@ -19589,9 +19589,9 @@
       "build": "deafheaven_build_to_blast"
     },
     "lord_snow": {
-      "intro": "feedback_wash_outro_4_4",
-      "outro": "feedback_wash_outro_4_4",
-      "atmospheric": "feedback_wash_outro_4_4",
+      "intro": "lord_snow_slow_six_4_4",
+      "outro": "lord_snow_slow_six_4_4",
+      "atmospheric": "lord_snow_slow_six_4_4",
       "blast": "emoviolence_blast_crash"
     },
     "noise_rock": {
