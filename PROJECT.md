@@ -376,7 +376,8 @@ with the scripts in §6):
 - `lord_snow_slow_six_4_4` (2026-12-27): the quiet stretch of Shrine Of Azura
   (*Riften*), measured from the stems (one snare every six ride strokes, the
   kick halfway) and then written by hand. Songs of `lord_snow` open, rest and
-  end on it, in place of `feedback_wash_outro_4_4`. Not heard yet. It is weak
+  end on it, in place of `feedback_wash_outro_4_4`. Heard in Bitwig on
+  2026-12-27 in a Lord Snow song, and it stays. It is weak
   in 3/4 and 6/8, where the meter adapter cuts beat 4.
 - The telegraph arrow is `▶`: check it at Bitwig's scale.
 - SAVE .MID in song or form mode now puts the name in the file
